@@ -1,24 +1,23 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
-$BUILD = battleegg_build();
-$DATAV = BATTLEEGG_DATA_VERSION;
+$build = battleegg_build();
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#FFF6E5">
-<title>BattleEgg Portal — Balap Mini-Game &amp; Evolusi Telur</title>
+<title>BattleEgg Portal — Balap Mini-Game & Evolusi Telur</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
 tailwind.config = {
   theme: { extend: {
-    fontFamily: { display: ['Fredoka','Nunito','sans-serif'], body: ['Nunito','sans-serif'] },
+    fontFamily: { display: ['Fredoka','Nunito','Noto Color Emoji','sans-serif'], body: ['Nunito','Noto Color Emoji','sans-serif'] },
     borderWidth: { 3: '3px' },
     spacing: { 18: '4.5rem' },
     colors: { ink: '#2D3748', paper: '#FFF6E5' }
@@ -28,20 +27,15 @@ tailwind.config = {
 <link rel="stylesheet" href="<?= asset('css/styles.css') ?>">
 <link rel="stylesheet" href="<?= asset('css/egg-animations.css') ?>">
 <link rel="stylesheet" href="<?= asset('css/game-vfx.css') ?>">
-<script>
-window.BATTLEEGG_BUILD = <?= json_encode($BUILD) ?>;
-window.BATTLEEGG_DATA_VERSION = <?= (int) $DATAV ?>;
-window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
-</script>
+<link rel="stylesheet" href="<?= asset('css/arena-layout.css') ?>">
+<script>window.BATTLEEGG_BUILD = <?= json_encode($build) ?>;window.BATTLEEGG_DATA_VERSION = <?= (int) BATTLEEGG_DATA_VERSION ?>;</script>
+<script type="importmap"><?= battleegg_import_map_json() ?></script>
 <script src="<?= asset('js/credentials.js') ?>"></script>
 <script src="<?= asset('js/boot-config.js') ?>"></script>
-<script type="importmap">
-<?= battleegg_import_map_json() ?>
-</script>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="<?= asset('js/update-guard.js') ?>"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="<?= asset('js/boot-guard.js') ?>"></script>
+<script src="<?= asset('js/update-guard.js') ?>"></script>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
 <body class="font-body text-slate-800">
 
@@ -53,57 +47,57 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
   <span class="bg-float" style="left:6%;top:18%">🪙</span>
   <span class="bg-float" style="right:8%;top:26%;animation-delay:-3s">🃏</span>
   <span class="bg-float" style="left:12%;bottom:14%;animation-delay:-5s">🎈</span>
-  <span class="bg-float" style="right:14%;bottom:20%;animation-delay:-7s">💎</span>
+  <span class="bg-float" style="right:10%;bottom:20%;animation-delay:-7s">💎</span>
 </div>
 <div id="toast-layer"></div>
 
 <main class="relative z-10 max-w-5xl mx-auto px-3 sm:px-5 pb-12">
 
+  <!-- ================= AUTH ================= -->
   <section id="view-auth" class="min-h-screen flex flex-col items-center justify-center gap-5 py-10 text-center">
-    <div class="w-full flex items-center justify-between gap-2">
+    <div class="w-full flex items-center justify-between">
       <span class="chip bg-amber-200">🕹️ GameBang Style Portal</span>
-      <div class="flex items-center gap-2">
-        <span id="auth-server-mount"></span>
-        <button class="btn-sound" aria-label="Toggle suara">🔊</button>
-      </div>
+      <button class="btn-sound" aria-label="Toggle suara">🔊</button>
     </div>
-
     <div class="relative pop-in">
       <div id="auth-deco-a" class="absolute -left-16 top-8 w-12 h-12 egg-anim-idle opacity-80"></div>
       <div id="auth-deco-b" class="absolute -right-16 top-2 w-14 h-14 egg-anim-idle opacity-90" style="animation-delay:-1s"></div>
       <div id="auth-hero-egg" class="w-40 h-40 sm:w-48 sm:h-48 mx-auto"></div>
     </div>
-
     <h1 class="logo-title text-5xl sm:text-6xl pop-in" style="animation-delay:80ms">BattleEgg!</h1>
     <p class="font-bold text-slate-600 max-w-md text-sm sm:text-base pop-in" style="animation-delay:140ms">
       Balap 5 mini-game seru 2–5 pemain. Buat combo, kirim sabotase, kumpulkan koin, dan evolusikan telurmu jadi Raja Bersayap! 🐉
     </p>
     <div id="auth-platform-badge" class="chip bg-sky-100 pop-in" style="animation-delay:200ms">Mendeteksi platform...</div>
 
-    <div id="auth-connecting" class="cutout-card p-5 w-full max-w-sm pop-in">
-      <div class="flex items-center justify-center gap-3">
-        <div class="w-9 h-9 rounded-full border-3 border-slate-800 border-t-amber-400 animate-spin"></div>
-        <div class="text-left">
-          <div class="font-display font-semibold text-base">Menghubungkan ke server…</div>
-          <div class="text-[11px] font-bold text-slate-500" data-boot-stage>Menyiapkan profil &amp; room multiplayer</div>
-        </div>
+    <div id="auth-connecting" class="cutout-card-sm px-5 py-4 flex items-center gap-3 bg-white">
+      <div class="boot-spin" aria-hidden="true"></div>
+      <div class="text-left">
+        <div class="font-display font-semibold text-base">Menghubungkan ke server…</div>
+        <div class="text-[11px] font-bold text-slate-500" data-boot-stage>Menyiapkan tampilan…</div>
       </div>
     </div>
 
-    <div id="auth-ready" class="hidden w-full max-w-sm space-y-3">
-      <button id="btn-login-guest" class="cutout-btn w-full py-3.5 bg-amber-300 text-slate-900 text-base">🐣 Main sebagai Guest</button>
-      <button id="btn-login-google" class="cutout-btn w-full py-3 bg-white text-slate-800 text-base hidden">Masuk dengan Google</button>
-      <p id="auth-status-msg" class="text-xs font-bold text-slate-500 min-h-[1rem]">Guest dipakai untuk pengujian di browser. Di Telegram kamu masuk otomatis.</p>
+    <div id="auth-ready" class="hidden w-full flex flex-col items-center gap-3">
+      <div class="flex flex-col sm:flex-row gap-3 w-full max-w-sm">
+        <button id="btn-login-google" class="cutout-btn flex-1 py-3 bg-white text-slate-800 text-base flex items-center justify-center gap-2">
+          <svg viewBox="0 0 24 24" class="w-5 h-5"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.6z"/><path fill="#34A853" d="M12 24c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3-1.1-5.5-2-6.4-4.7H1.8v3A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.6 14.7a7.2 7.2 0 0 1 0-4.6v-3H1.8a12 12 0 0 0 0 10.6l3.8-3z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.2.6 4.4 1.7L19.7 3A12 12 0 0 0 1.8 7l3.8 3c.9-2.7 3.4-4.7 6.4-4.7z"/></svg>
+          Masuk dengan Google
+        </button>
+        <button id="btn-login-guest" class="cutout-btn flex-1 py-3 bg-amber-300 text-slate-900 text-base">🐣 Main sebagai Guest</button>
+      </div>
+      <p id="auth-status-msg" class="text-xs font-bold text-slate-500 min-h-[1rem]">Pilih cara masuk untuk mulai bermain.</p>
+      <div id="auth-server-mount" class="flex justify-center"></div>
     </div>
 
-    <div id="auth-error" class="hidden cutout-card p-5 w-full max-w-md bg-rose-50 text-left">
-      <div id="auth-error-title" class="font-display font-semibold text-lg text-rose-700 text-center">⛔ Server belum terjangkau</div>
-      <p id="auth-error-msg" class="text-[11px] font-bold text-slate-500 mt-2 leading-relaxed break-words"></p>
-      <p id="auth-error-advice" class="text-[11px] font-bold text-slate-700 mt-2 leading-relaxed bg-white border-2 border-slate-800 rounded-xl p-2.5"></p>
-      <div class="grid gap-2 mt-3">
-        <button id="btn-auth-retry" class="cutout-btn w-full py-3 bg-sky-400 text-white text-sm">🔄 Coba Lagi</button>
-        <button id="btn-auth-diagnose" class="cutout-btn w-full py-3 bg-purple-300 text-slate-900 text-sm">🩺 Diagnosis Jaringan</button>
-        <button id="btn-offline-practice" class="cutout-btn w-full py-3 bg-amber-300 text-slate-900 text-sm">🎮 Latihan Offline (tanpa server)</button>
+    <div id="auth-error" class="hidden cutout-card w-full max-w-md p-4 bg-rose-50 text-left space-y-2">
+      <div id="auth-error-title" class="font-display font-semibold text-lg text-rose-700">⛔ Server belum terjangkau</div>
+      <div id="auth-error-msg" class="text-xs font-bold text-slate-600 break-words"></div>
+      <div id="auth-error-advice" class="text-[11px] font-bold text-slate-500 bg-white border-2 border-slate-800 rounded-xl p-2.5"></div>
+      <div class="flex gap-2 flex-wrap pt-1">
+        <button id="btn-auth-retry" class="cutout-btn flex-1 py-2.5 bg-sky-300 text-sm">🔄 Coba Lagi</button>
+        <button id="btn-auth-diagnose" class="cutout-btn flex-1 py-2.5 bg-purple-300 text-sm">🩺 Diagnosis</button>
+        <button id="btn-offline-practice" class="cutout-btn flex-1 py-2.5 bg-amber-300 text-sm">🎮 Latihan Offline</button>
       </div>
     </div>
 
@@ -112,6 +106,7 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
     </div>
   </section>
 
+  <!-- ================= LOBBY ================= -->
   <section id="view-lobby" class="hidden">
     <header class="sticky top-0 z-40 -mx-3 sm:-mx-5 px-3 sm:px-5 py-2.5 bg-paper/95 backdrop-blur border-b-3 border-slate-800 flex items-center gap-2 flex-wrap">
       <span class="logo-title text-xl mr-auto">🥚 BattleEgg!</span>
@@ -124,10 +119,6 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
       <button id="btn-logout" class="cutout-btn px-3 py-1.5 bg-white text-sm">Keluar</button>
     </header>
 
-    <div id="lobby-offline-badge" class="cutout-card-sm hidden mt-3 p-2.5 bg-amber-100 text-[11px] font-extrabold text-slate-700 leading-relaxed">
-      🎮 <b>Latihan Offline.</b> Progres tidak disimpan ke server dan room multiplayer ditutup. Tekan indikator server di atas → <b>Coba Lagi</b> setelah server pulih.
-    </div>
-
     <div class="cutout-card p-4 mt-4 flex items-center gap-3 sm:gap-4 flex-wrap pop-in">
       <div id="lobby-egg-avatar" class="w-14 h-14 shrink-0 egg-anim-idle"></div>
       <div class="min-w-0 flex-1">
@@ -135,6 +126,7 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
           <span id="lobby-username" class="font-display font-semibold text-lg truncate">Player</span>
           <span id="lobby-stage-badge" class="chip bg-amber-300">Stage 1</span>
           <span id="lobby-shield-badge" class="chip bg-sky-200 hidden">🛡️ Shield Aktif</span>
+          <span id="lobby-offline-badge" class="chip bg-orange-200 hidden">🎮 Latihan Offline</span>
         </div>
         <div id="lobby-stage-name" class="text-xs font-extrabold text-slate-500">Telur Utuh</div>
         <div class="mt-1.5 h-4 bg-white border-2 border-slate-800 rounded-full overflow-hidden">
@@ -178,7 +170,7 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
       </button>
     </div>
 
-    <h3 class="font-display font-semibold text-lg mt-5 mb-2">Pilih Meja Taruhan &amp; Kesulitan Bot</h3>
+    <h3 class="font-display font-semibold text-lg mt-5 mb-2">Pilih Meja Taruhan & Kesulitan Bot</h3>
     <div class="grid grid-cols-3 gap-3">
       <button class="bet-tier-btn ring-4 ring-amber-400" data-tier="easy">
         <div class="text-2xl">🌱</div><div class="font-display font-semibold">50 Koin</div>
@@ -223,45 +215,44 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
       </p>
     </div>
 
-    <footer class="mt-6 flex gap-3 justify-center items-center text-xs font-extrabold text-slate-500 flex-wrap">
+    <footer class="mt-6 flex gap-3 justify-center text-xs font-extrabold text-slate-500 flex-wrap">
       <a href="preview-eggs.html" class="chip hover:bg-amber-100">🧪 Preview Telur</a>
-      <a href="preview-cards-vfx.html" class="chip hover:bg-amber-100">🃏 Preview Kartu &amp; VFX</a>
+      <a href="preview-cards-vfx.html" class="chip hover:bg-amber-100">🃏 Preview Kartu & VFX</a>
     </footer>
   </section>
 
-  <section id="view-arena" class="hidden pt-3">
-    <div class="cutout-card-sm p-2.5 flex items-center gap-2 flex-wrap bg-white">
-      <button id="btn-arena-exit" class="cutout-btn px-3 py-1.5 bg-rose-300 text-xs">← Keluar</button>
-      <span id="arena-game-title" class="font-display font-semibold text-base sm:text-lg">Battle</span>
-      <span id="arena-seed-badge" class="chip bg-amber-100 ml-auto">Bet: 50 🪙</span>
-      <span id="arena-timer-badge" class="chip bg-white">⏱️ 03:00</span>
-      <span id="arena-combo-badge" class="chip bg-purple-100">Combo: 0/5</span>
-      <button class="btn-sound" aria-label="Toggle suara">🔊</button>
-    </div>
-
-    <div class="mt-3">
-      <div class="flex justify-between text-[11px] font-extrabold text-slate-600 px-1 mb-1">
-        <span>🥚 Lintasan Balap</span><span>🏁 FINIS</span>
+  <!-- ================= ARENA (satu layar) ================= -->
+  <section id="view-arena" class="hidden">
+    <div class="arena-shell">
+      <div class="arena-topbar cutout-card-sm bg-white">
+        <button id="btn-arena-exit" class="cutout-btn px-3 py-1.5 bg-rose-300 text-xs">← Keluar</button>
+        <span id="arena-game-title" class="font-display font-semibold text-base sm:text-lg truncate">Battle</span>
+        <span id="arena-seed-badge" class="chip bg-amber-100 ml-auto">Bet: 50 🪙</span>
+        <span id="arena-timer-badge" class="chip bg-white">⏱️ 03:00</span>
+        <span id="arena-combo-badge" class="chip bg-purple-100">Combo: 0/5</span>
+        <button class="btn-sound" aria-label="Toggle suara">🔊</button>
       </div>
-      <div id="race-track" class="race-track" style="height:140px">
+
+      <div id="race-track" class="race-track race-compact">
         <div class="race-start"></div>
         <div class="finish-flag"></div>
         <div id="race-runners-layer" class="absolute inset-0"></div>
       </div>
-    </div>
 
-    <div class="mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_250px] lg:gap-3 lg:items-start">
-      <div id="arena-main-card" class="cutout-card relative p-3">
-        <div id="arena-board-container"></div>
+      <div class="arena-body">
+        <div id="arena-main-card" class="cutout-card arena-board-card">
+          <div id="arena-board-container"></div>
+        </div>
+        <aside class="arena-side">
+          <h3 class="arena-side-title font-display font-semibold">⚔️ Pemain Lain</h3>
+          <div id="arena-opponents-strip"></div>
+        </aside>
       </div>
-      <aside class="mt-3 lg:mt-0">
-        <h3 class="font-display font-semibold text-sm mb-2 px-1">⚔️ Pemain Lain</h3>
-        <div id="arena-opponents-strip" class="grid grid-cols-2 gap-2 lg:flex lg:flex-col"></div>
-      </aside>
     </div>
   </section>
 </main>
 
+<!-- ================= MODAL TOKO ================= -->
 <div id="modal-shop" class="modal-backdrop hidden">
   <div class="cutout-card modal-pop w-full max-w-2xl p-4 sm:p-5">
     <div class="flex items-center gap-2 flex-wrap">
@@ -280,6 +271,7 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
   </div>
 </div>
 
+<!-- ================= MODAL TOPUP ================= -->
 <div id="modal-topup" class="modal-backdrop hidden">
   <div class="cutout-card modal-pop w-full max-w-sm p-5 text-center space-y-3">
     <div class="flex items-center justify-between">
@@ -295,10 +287,11 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
       <div class="font-display font-semibold text-base">💎 350 Gems <span class="text-emerald-600">(Bonus +50)</span></div>
       <div class="text-[11px] font-bold text-slate-500">Rp 45.000 / 150 ⭐</div>
     </button>
-    <p class="text-[10px] font-bold text-slate-400 leading-snug">Pembayaran Telegram Stars aktif setelah backend invoice dipasang.</p>
+    <p class="text-[10px] font-bold text-slate-400 leading-snug">Mode demo: gems langsung ditambahkan lokal. Pembayaran Telegram Stars aktif setelah backend invoice dipasang.</p>
   </div>
 </div>
 
+<!-- ================= MODAL HASIL ================= -->
 <div id="modal-result" class="modal-backdrop hidden">
   <div class="cutout-card modal-pop w-full max-w-md p-5 text-center space-y-3">
     <h2 id="result-title" class="font-display font-semibold text-2xl">🏆 Menang!</h2>
@@ -323,6 +316,7 @@ window.BATTLEEGG_APP_SRC = <?= json_encode(asset('js/app.js')) ?>;
   </div>
 </div>
 
+<!-- ================= MODAL EVOLUSI ================= -->
 <div id="modal-evolution" class="modal-backdrop hidden">
   <div id="evolution-modal-card" class="cutout-card modal-pop w-full max-w-sm p-6 text-center space-y-4 bg-amber-100">
     <span id="evolution-modal-badge" class="chip bg-white">✨ Evolution!</span>

@@ -25,6 +25,13 @@ export const GIFTS = [
 const BOT_EMOTES = ['cool', 'laugh', 'thumb', 'shock', 'party'];
 const GIFT_CD = 6000;
 
+function ensureTableStyles() {
+  if (document.querySelector('link[data-table-css]')) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet'; l.href = 'css/table.css'; l.dataset.tableCss = '1';
+  document.head.appendChild(l);
+}
+
 function opponentSlots(n) {
   if (n <= 1) return [{ x: 50, y: 20 }];
   if (n === 2) return [{ x: 21, y: 32 }, { x: 79, y: 32 }];
@@ -34,6 +41,7 @@ function opponentSlots(n) {
 
 export class CasinoTable {
   constructor(container, { players = [], meId, isBotMatch = false, mode = 'ffa', cardBack = 'classic', miniCards = 2, onEmote, onGift }) {
+    ensureTableStyles();
     this.container = container;
     this.meId = meId;
     this.isBotMatch = isBotMatch;

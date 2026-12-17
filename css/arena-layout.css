@@ -1,0 +1,108 @@
+/* ============================================================================
+   BattleEgg Portal - Arena Layout Layer (A2/T2)
+   Portrait-first adaptif: satu layar tanpa scroll saat match, papan mengisi
+   sisa viewport Telegram, strip balap kompak, rail lawan di layar lebar.
+   ============================================================================ */
+
+:root{
+  --arena-vh:100dvh;
+  --ink:#2D3748; --paper:#FFF6E5; --cream:#FFFDF7;
+  --sun:#FACC15; --amber:#F6AD55; --sky:#4299E1; --leaf:#48BB78;
+  --rose:#F56565; --grape:#9F7AEA;
+  --emoji:'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji';
+}
+
+/* Emoji lengkap di semua platform (fix tofu 🪙 Windows) */
+body{font-family:'Nunito',var(--emoji),sans-serif}
+h1,h2,h3,.font-display,.logo-title,.chip,.cutout-btn{font-family:'Fredoka','Nunito',var(--emoji),sans-serif}
+.chip,.cutout-btn{font-family:'Nunito',var(--emoji),sans-serif}
+.font-display,.logo-title{font-family:'Fredoka','Nunito',var(--emoji),sans-serif}
+
+/* Kunci scroll halaman hanya selama match */
+html.in-arena,body.in-arena{overflow:hidden;overscroll-behavior:none;height:100%;touch-action:manipulation}
+body.in-arena #bg-stage .bg-float{animation-play-state:paused}
+
+/* ================= AUTH states ================= */
+.boot-spin{width:30px;height:30px;flex:none;border-radius:50%;border:3px solid var(--ink);border-top-color:var(--amber);animation:bootSpin .9s linear infinite}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+#auth-error{border-color:#C53030;box-shadow:5px 5px 0 rgba(197,48,48,.55)}
+
+/* ================= ARENA shell ================= */
+#view-arena{padding:0}
+#view-arena:not(.hidden){
+  display:flex;flex-direction:column;
+  height:var(--arena-vh);max-height:100dvh;
+  padding:calc(6px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+}
+.arena-shell{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;width:100%;max-width:1100px;margin:0 auto}
+.arena-topbar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;padding:6px 8px;overflow:hidden}
+.arena-topbar .chip{white-space:nowrap}
+.arena-topbar #arena-game-title{min-width:0;flex:0 1 auto}
+@media (max-width:560px){
+  .arena-topbar{gap:4px;padding:5px 6px}
+  .arena-topbar #arena-game-title{font-size:13px}
+  .arena-topbar .chip{font-size:.62rem;padding:.1rem .45rem}
+  .arena-topbar .btn-sound{width:2rem;height:2rem;font-size:.9rem}
+  #arena-combo-badge{display:none}
+}
+
+/* ================= Strip balap kompak ================= */
+.race-compact{height:84px;flex:none;transition:none}
+.race-compact::before{background:repeating-linear-gradient(90deg,transparent 0 34px,rgba(45,55,72,.09) 34px 36px)}
+.race-compact .race-runner{transition:left .25s linear;gap:0}
+.race-compact .race-runner>div{width:26px;height:26px}
+.race-compact .race-runner>span{font-size:8px;line-height:1.1;max-width:52px;padding:0 3px;border-width:1px}
+.race-compact .race-crown{top:-13px;font-size:11px}
+.race-compact .finish-flag{width:12px}
+
+/* ================= Body arena: papan + rail ================= */
+.arena-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.arena-board-card{flex:1;min-height:0;padding:8px;position:relative;display:flex}
+#arena-board-container{flex:1;min-height:0;height:auto;min-width:0;position:relative;touch-action:manipulation}
+#arena-board-container>div{height:100%}
+.ar-canvas,.fg-canvas{touch-action:none}
+.ar-stage{min-height:0}
+.fg-stage{min-height:0}
+
+/* Rail lawan: portrait = chip horizontal; lebar = kolom kanan */
+.arena-side{flex:none;min-height:0;display:flex;flex-direction:column;gap:4px}
+.arena-side-title{font-size:12px;margin:0;padding:0 2px;color:#4A5568}
+#arena-opponents-strip{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:2px;scrollbar-width:thin;scrollbar-color:var(--amber) #FFE9C7}
+#arena-opponents-strip::-webkit-scrollbar{height:8px}
+#arena-opponents-strip::-webkit-scrollbar-track{background:#FFE9C7;border-radius:99px}
+#arena-opponents-strip::-webkit-scrollbar-thumb{background:linear-gradient(90deg,var(--sun),var(--amber));border:2px solid #FFE9C7;border-radius:99px}
+#arena-opponents-strip::-webkit-scrollbar-thumb:hover{background:#DD6B20}
+#arena-opponents-strip>div{flex:0 0 auto;width:172px;padding:6px 8px}
+#arena-opponents-strip .w-9{width:28px;height:28px}
+#arena-opponents-strip .chip{font-size:8px}
+
+@media (min-width:900px){
+  .arena-body{flex-direction:row}
+  .arena-board-card{max-width:780px;margin:0 auto;width:100%}
+  .arena-side{width:236px;flex:none;overflow:hidden}
+  #arena-opponents-strip{flex-direction:column;overflow-y:auto;overflow-x:hidden;flex:1;min-height:0}
+  #arena-opponents-strip::-webkit-scrollbar{width:8px;height:auto}
+  #arena-opponents-strip>div{width:auto;flex:none}
+}
+@media (max-width:899px){
+  .arena-side-title{display:none}
+}
+
+/* Layar sangat pendek: strip makin tipis, papan tetap prioritas */
+@media (max-height:560px){
+  .race-compact{height:64px}
+  .race-compact .race-runner>div{width:22px;height:22px}
+  .race-compact .race-runner>span{display:none}
+  #arena-opponents-strip>div{width:150px}
+}
+
+/* Tablet & desktop: arena terpusat, tidak melar */
+@media (min-width:1280px){
+  .arena-shell{max-width:1160px}
+}
+
+/* Scrollbar modal & panel mengikuti bahasa visual portal */
+#shop-grid::-webkit-scrollbar,#result-podium-list::-webkit-scrollbar,.ct-panel::-webkit-scrollbar{width:10px}
+#shop-grid::-webkit-scrollbar-track,#result-podium-list::-webkit-scrollbar-track{background:#FFE9C7;border-radius:99px}
+#shop-grid::-webkit-scrollbar-thumb,#result-podium-list::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--sun),var(--amber));border:2px solid #FFE9C7;border-radius:99px}
+#shop-grid,#result-podium-list{scrollbar-width:thin;scrollbar-color:var(--amber) #FFE9C7}

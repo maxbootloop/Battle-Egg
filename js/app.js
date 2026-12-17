@@ -47,6 +47,7 @@ let botTimer = null;
 let matchClockTimer = null;
 let remainingSeconds = 180;
 let matchStartTime = 0;
+let fitRaf = null;
 
 const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 
@@ -60,6 +61,24 @@ function setAuthState(state, info = {}) {
     setText('auth-error-advice', info.advice || 'Tekan Coba Lagi atau buka Diagnosis Jaringan.');
   }
 }
+
+/* ---------- Arena satu layar: tinggi dari viewport Telegram ---------- */
+function fitArena() {
+  if (!viewArena || viewArena.classList.contains('hidden')) return;
+  const tg = window.Telegram?.WebApp;
+  const vh = Math.round(tg?.viewportStableHeight || window.innerHeight);
+  viewArena.style.setProperty('--arena-vh', `${Math.max(320, vh)}px`);
+}
+function scheduleFit() {
+  if (fitRaf) cancelAnimationFrame(fitRaf);
+  fitRaf = requestAnimationFrame(() => { fitRaf = null; fitArena(); });
+}
+window.addEventListener('resize', scheduleFit);
+window.addEventListener('orientationchange', scheduleFit);
+try {
+  window.Telegram?.WebApp?.onEvent?.('viewportChanged', scheduleFit);
+  window.Telegram?.WebApp?.onEvent?.('fullscreenChanged', scheduleFit);
+} catch { /* noop */ }
 
 /* ---------- Suara global: satu sakelar untuk semua ---------- */
 function syncSoundButtons() {
@@ -103,6 +122,7 @@ async function bootstrap() {
   boot.stage('Menyiapkan tampilan…');
   initTelegram();
   bindSoundButtons();
+  try { document.fonts?.load('600 16px Fredoka'); document.fonts?.load('800 12px Nunito'); } catch { /* noop */ }
   try { initServerStatus(); } catch (err) { console.warn('Server status gagal:', err); }
 
   const hero = document.getElementById('auth-hero-egg');
@@ -238,8 +258,11 @@ function showView(name) {
   viewAuth?.classList.toggle('hidden', name !== 'auth');
   viewLobby?.classList.toggle('hidden', name !== 'lobby');
   viewArena?.classList.toggle('hidden', name !== 'arena');
+  document.documentElement.classList.toggle('in-arena', name === 'arena');
+  document.body.classList.toggle('in-arena', name === 'arena');
   setBackButton(name === 'arena', exitArenaToLobby);
   bindSoundButtons();
+  if (name === 'arena') scheduleFit();
   window.scrollTo({ top: 0 });
 }
 function showLobby() { refreshLobbyProfile(); showView('lobby'); refreshServerChips(); applyOfflineGating(); }
@@ -292,6 +315,7 @@ function startMatch(matchConfig) {
   updateClockBadge();
   renderRaceTrack();
   renderOpponentsStrip();
+  scheduleFit();
 
   const profile = getCurrentProfile();
   const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team || null;
@@ -322,6 +346,7 @@ function startMatch(matchConfig) {
 
   startMatchClock();
   if (matchConfig.isBotMatch) startBotSimulation();
+  scheduleFit();
 }
 
 function updateClockBadge() {
@@ -362,8 +387,7 @@ function renderRaceTrack() {
   const players = currentMatch.players;
   const profile = getCurrentProfile();
   const n = players.length;
-  track.style.height = `${Math.max(96, n * 46 + 16)}px`;
-  const topFor = (i) => (n === 1 ? 50 : 10 + i * (80 / (n - 1)));
+  const topFor = (i) => (n === 1 ? 50 : i % 2 === 0 ? 32 : 68);
   const maxP = Math.max(...players.map((p) => p.progress));
   const sig = players.map((p) => p.id).join('|');
   if (layer.dataset.sig !== sig) {
@@ -374,8 +398,8 @@ function renderRaceTrack() {
       const mine = p.id === profile?.id;
       return `<div class="race-runner" data-rid="${p.id}" style="left:4%;top:${topFor(i)}%;z-index:${mine ? 8 : 5}">
         <span class="race-crown hidden" data-crown>👑</span>
-        <div class="w-8 h-8 egg-anim-idle drop-shadow">${getEggSVG(stage, skin.shell, skin.accent)}</div>
-        <span class="text-[9px] font-extrabold ${mine ? 'bg-amber-300' : 'bg-white/90'} px-1 rounded border border-slate-800 leading-tight truncate max-w-[54px]">${p.username}</span>
+        <div class="egg-anim-idle drop-shadow">${getEggSVG(stage, skin.shell, skin.accent)}</div>
+        <span class="font-extrabold ${mine ? 'bg-amber-300' : 'bg-white/90'} rounded border border-slate-800 leading-tight truncate">${p.username}</span>
       </div>`;
     }).join('');
   }
@@ -402,14 +426,14 @@ function renderOpponentsStrip() {
       const barColor = opp.team === 'red' ? 'bg-rose-400' : opp.team === 'blue' ? 'bg-sky-400' : 'bg-amber-400';
       const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>'
         : opp.team === 'blue' ? '<span class="chip !text-[8px] !px-1 bg-sky-200">BIRU</span>' : '';
-      return `<div id="opp-card-${opp.id}" data-opp="${opp.id}" class="cutout-card-sm p-2 bg-white flex items-center gap-2">
+      return `<div id="opp-card-${opp.id}" data-opp="${opp.id}" class="cutout-card-sm bg-white flex items-center gap-2">
         <div class="w-9 h-9 shrink-0 egg-anim-idle">${getEggSVG(stage, skin.shell, skin.accent)}</div>
         <div class="min-w-0 flex-1">
           <div class="flex items-center justify-between gap-1 text-[11px] font-bold">
             <span class="truncate">${opp.username}</span><span data-pct>0%</span>
           </div>
           <div class="h-2 bg-slate-200 border border-slate-800 rounded-full overflow-hidden mt-1">
-            <div data-bar class="h-full ${barColor} transition-all duration-500" style="width:0%"></div>
+            <div data-bar class="h-full ${barColor} transition-all duration-300" style="width:0%"></div>
           </div>
           <div class="flex gap-1 mt-1" data-stun>${teamChip}</div>
         </div>
