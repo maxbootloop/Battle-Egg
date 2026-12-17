@@ -1,6 +1,7 @@
 // js/app.js
 // ============================================================================
 // BattleEgg Portal - Application Controller (Telegram Mini App utama)
+// FIX: bot ikut bermain pada room yang diisi bot (sebelumnya progres bot 0%).
 // ============================================================================
 import {
   initAuth, isTelegramMiniApp, loginWithGoogle, loginAsGuest, logout,
@@ -367,7 +368,7 @@ function startMatch(matchConfig) {
   });
 
   startMatchClock();
-  if (matchConfig.isBotMatch) startBotSimulation();
+  if (matchConfig.isBotMatch || currentMatch.players.some((p) => p.isBot)) startBotSimulation();
   scheduleFit();
 }
 

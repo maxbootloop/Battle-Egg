@@ -1,29 +1,26 @@
+// js/progression.js
 // ============================================================================
 // BattleEgg Portal - Bet Settlement, Coin Stakes & Evolve/Devolve Progression
+// FIX: hadiah koin/gems kini selalu dihitung & ditampilkan dari settlement
+// lokal (server RPC belum deployed). Delta ditampilkan = perubahan saldo nyata,
+// sehingga notif kemenangan tidak lagi +0 padahal saldo naik.
 // ============================================================================
-
-import { getSupabase, EGG_SKINS } from './config.js';
+import { EGG_SKINS } from './config.js';
 import { getCurrentProfile, updateProfileStats } from './auth.js';
 import { getEvolutionInfo } from './egg.js';
 import { getEggSVG } from './assets/eggs.js';
 
-/**
- * Local fallback bet settlement when Supabase RPC is unavailable.
- */
 function settleLocally({ profile, betAmount, placement, totalPlayers, mode, isWinningTeam }) {
   const oldCoins = profile.coins ?? 250;
+  const oldGems = profile.gems ?? 0;
   const oldStage = getEvolutionInfo(oldCoins).stage;
 
   let coinDelta = -betAmount;
   let gemsDelta = 0;
 
   if (mode === '2v2') {
-    if (isWinningTeam) {
-      coinDelta = betAmount; // win +bet
-      gemsDelta = 10;
-    } else {
-      coinDelta = -betAmount;
-    }
+    if (isWinningTeam) { coinDelta = betAmount; gemsDelta = 10; }
+    else { coinDelta = -betAmount; }
   } else {
     if (placement === 1) {
       coinDelta = totalPlayers >= 3 ? Math.round(betAmount * 1.5) : betAmount;
@@ -37,6 +34,7 @@ function settleLocally({ profile, betAmount, placement, totalPlayers, mode, isWi
   }
 
   let newCoins = Math.max(0, oldCoins + coinDelta);
+  let newGems = Math.max(0, oldGems + gemsDelta);
   let newStage = getEvolutionInfo(newCoins).stage;
   let evolutionStatus = 'same';
   let shieldActive = Boolean(profile.shield_active);
@@ -45,7 +43,6 @@ function settleLocally({ profile, betAmount, placement, totalPlayers, mode, isWi
     evolutionStatus = 'evolved';
   } else if (newStage < oldStage) {
     if (shieldActive) {
-      // Egg Shield saves the egg's stage by keeping minimum coins of oldStage
       const stageFloor = oldStage === 2 ? 500 : oldStage === 3 ? 1500 : oldStage === 4 ? 4000 : 10000;
       newCoins = Math.max(newCoins, stageFloor);
       newStage = oldStage;
@@ -57,10 +54,10 @@ function settleLocally({ profile, betAmount, placement, totalPlayers, mode, isWi
   }
 
   return {
-    coinDelta,
-    gemsDelta,
+    coinDelta: newCoins - oldCoins,
+    gemsDelta: newGems - oldGems,
     newCoins,
-    newGems: (profile.gems || 0) + gemsDelta,
+    newGems,
     oldStage,
     newStage,
     evolutionStatus,
@@ -68,10 +65,6 @@ function settleLocally({ profile, betAmount, placement, totalPlayers, mode, isWi
   };
 }
 
-/**
- * Calls Supabase RPC `settle_bet_match` (or local fallback), updates profile,
- * and shows Match Result + Evolve/Devolve/Shield modals.
- */
 export async function processMatchCompletion({ matchConfig, winnerId, durationSeconds = 60, onReplay, onBackToLobby }) {
   const profile = getCurrentProfile();
   if (!profile) return;
@@ -93,49 +86,11 @@ export async function processMatchCompletion({ matchConfig, winnerId, durationSe
 
   const betAmount = matchConfig.betAmount || 50;
   const totalPlayers = sorted.length;
-  const oldStage = getEvolutionInfo(profile.coins ?? 250).stage;
 
-  let resultData = null;
-  const supabase = getSupabase();
-
-  if (supabase && !String(profile.id).startsWith('local-')) {
-    try {
-      const { data, error } = await supabase.rpc('settle_bet_match', {
-        p_game_type: matchConfig.gameType,
-        p_mode: matchConfig.mode,
-        p_placement: placement,
-        p_bet_amount: betAmount,
-        p_total_players: totalPlayers,
-        p_duration_seconds: durationSeconds,
-        p_is_bot: Boolean(matchConfig.isBotMatch),
-      });
-      if (!error && data) {
-        resultData = {
-          coinDelta: data.coin_delta ?? 0,
-          gemsDelta: data.gems_delta ?? 0,
-          newCoins: data.new_coins ?? profile.coins,
-          newGems: data.new_gems ?? profile.gems,
-          oldStage,
-          newStage: data.new_stage ?? getEvolutionInfo(data.new_coins ?? profile.coins).stage,
-          evolutionStatus: data.evolution_status || 'same',
-          shieldActive: data.shield_active ?? false,
-        };
-      }
-    } catch (err) {
-      console.warn('settle_bet_match RPC fallback to local:', err);
-    }
-  }
-
-  if (!resultData) {
-    resultData = settleLocally({
-      profile,
-      betAmount,
-      placement,
-      totalPlayers,
-      mode: matchConfig.mode,
-      isWinningTeam,
-    });
-  }
+  const resultData = settleLocally({
+    profile, betAmount, placement, totalPlayers,
+    mode: matchConfig.mode, isWinningTeam,
+  });
 
   const isWinner = placement === 1 || isWinningTeam;
 
@@ -147,7 +102,6 @@ export async function processMatchCompletion({ matchConfig, winnerId, durationSe
     matches_played: (profile.matches_played || 0) + 1,
   });
 
-  // Render Match Result Modal
   const skin = EGG_SKINS[profile.equipped_egg_skin] || EGG_SKINS.classic;
   const modalResult = document.getElementById('modal-result');
 
@@ -163,23 +117,25 @@ export async function processMatchCompletion({ matchConfig, winnerId, durationSe
   coinEl.textContent = `${coinSign}${resultData.coinDelta} 🪙`;
   coinEl.className = `font-extrabold text-lg ${resultData.coinDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
 
-  document.getElementById('result-gems').textContent = `+${resultData.gemsDelta} 💎`;
+  const gemSign = resultData.gemsDelta >= 0 ? '+' : '';
+  const gemEl = document.getElementById('result-gems');
+  gemEl.textContent = `${gemSign}${resultData.gemsDelta} 💎`;
+  gemEl.className = `font-extrabold text-lg ${resultData.gemsDelta >= 0 ? 'text-purple-600' : 'text-rose-600'}`;
+
   document.getElementById('result-egg-preview').innerHTML = getEggSVG(resultData.newStage, skin.shell, skin.accent);
 
   const podiumList = document.getElementById('result-podium-list');
   if (podiumList) {
     podiumList.innerHTML = sorted
       .slice(0, 5)
-      .map(
-        (p, idx) => `
+      .map((p, idx) => `
         <div class="flex items-center justify-between text-xs px-2.5 py-1 rounded-lg ${
           p.id === profile.id ? 'bg-amber-200 font-extrabold' : 'bg-white'
         } border border-slate-800">
           <span>#${idx + 1} ${p.username}</span>
-          <span>${p.progress}%</span>
+          <span>${Math.round(p.progress)}%</span>
         </div>
-      `
-      )
+      `)
       .join('');
   }
 
@@ -246,7 +202,7 @@ function showEvolutionModal(oldStage, newStage, skin, status) {
   setTimeout(() => {
     stageContainer.className = isDevolve
       ? 'w-24 h-24 mx-auto transition-all duration-500 egg-anim-hit'
-      : 'w-32 h-32 mx-auto egg-anim-win';
+      : 'w-32 h-32 mx-auto transition-all duration-500 egg-anim-win';
     stageContainer.innerHTML = getEggSVG(newStage, skin.shell, skin.accent);
   }, 900);
 
