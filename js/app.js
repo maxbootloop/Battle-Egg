@@ -1,11 +1,11 @@
 // js/app.js
 // ============================================================================
-// BattleEgg Portal - Application Controller (Telegram Mini App utama)
-// FIX: bot ikut bermain pada room yang diisi bot (sebelumnya progres bot 0%).
+// BattleEgg Portal - Application Controller. FASE 3a: escrow di awal match,
+// forfeit bila keluar mid-match, bailout via RPC ber-cooldown.
 // ============================================================================
 import {
   initAuth, isTelegramMiniApp, loginWithGoogle, loginAsGuest, logout,
-  getCurrentProfile, updateProfileStats, retryConnection, startOfflinePractice, isOfflinePractice,
+  getCurrentProfile, updateProfileStats, retryConnection, startOfflinePractice, isOfflinePractice, refreshProfile,
 } from './auth.js';
 import * as CFG from './config.js';
 import { getEvolutionInfo } from './egg.js';
@@ -16,6 +16,7 @@ import { processMatchCompletion } from './progression.js';
 import { initServerStatus, refreshServerChips, notify, openServerPanel } from './server-status.js';
 import { initTelegram, haptic, setBackButton, setClosingConfirmation } from './telegram.js';
 import { BOT_PACING, PLAYER_STUN_IMMUNITY_MS, PROGRESS_BROADCAST_MS, FX } from './tuning.js';
+import { placeBet, forfeitBet, claimBailout } from './economy.js';
 import { BattleBalloonGame } from './games/balloon.js';
 import { BattleMoleGame } from './games/mole.js';
 import { BattleFrogGame } from './games/frog.js';
@@ -117,7 +118,7 @@ function applyOfflineGating() {
     el.disabled = off;
     el.classList.toggle('opacity-50', off);
     el.classList.toggle('cursor-not-allowed', off);
-    el.title = off ? 'Room multiplayer butuh server. Tekan Coba Lagi pada indikator server.' : '';
+    el.title = off ? 'Room multiplayer butuh server.' : '';
   });
   document.getElementById('lobby-offline-badge')?.classList.toggle('hidden', !off);
 }
@@ -150,11 +151,9 @@ async function bootstrap() {
   bindAuthEvents();
 
   boot.stage('Memuat toko kosmetik…');
-  try {
-    const mod = await import('./shop.js');
-    mod.initShop(refreshLobbyProfile);
-  } catch (err) {
-    console.warn('shop.js tidak tersedia, toko dinonaktifkan:', err);
+  try { const mod = await import('./shop.js'); mod.initShop(refreshLobbyProfile); }
+  catch (err) {
+    console.warn('shop.js tidak tersedia:', err);
     const msg = () => notify('🛍️ Toko belum tersedia pada build ini.', 'gold');
     ['btn-open-shop', 'btn-topup', 'btn-shop-topup'].forEach((id) => document.getElementById(id)?.addEventListener('click', msg));
   }
@@ -165,11 +164,11 @@ async function bootstrap() {
   document.getElementById('btn-arena-exit')?.addEventListener('click', exitArenaToLobby);
   document.getElementById('arena-board-container')?.addEventListener('pointerdown', () => haptic('light'));
   document.getElementById('btn-claim-coins')?.addEventListener('click', async () => {
-    const p = getCurrentProfile();
-    if (!p || (p.coins ?? 0) >= 50) return;
-    await updateProfileStats({ coins: (p.coins ?? 0) + 100 });
-    haptic('success');
-    notify('🎁 +100 Koin bantuan masuk!', 'gold');
+    const res = await claimBailout();
+    if (res.ok) { haptic('success'); notify('🎁 +100 Koin bantuan masuk!', 'gold'); }
+    else if (res.reason === 'cooldown') { haptic('warning'); notify('⏳ Bantuan masih cooldown. Coba lagi nanti.', 'gold'); }
+    else { haptic('warning'); notify('Bantuan hanya saat koin < 50.', 'gold'); }
+    await refreshProfile();
     refreshLobbyProfile();
   });
 
@@ -208,53 +207,30 @@ function renderEvolutionGuide() {
 function bindAuthEvents() {
   const statusMsg = document.getElementById('auth-status-msg');
   document.getElementById('btn-login-google')?.addEventListener('click', async () => {
-    try {
-      if (statusMsg) statusMsg.textContent = 'Menghubungkan ke Google...';
-      await loginWithGoogle();
-    } catch (err) {
-      if (statusMsg) statusMsg.textContent = err.message;
-      haptic('error');
-    }
+    try { if (statusMsg) statusMsg.textContent = 'Menghubungkan ke Google...'; await loginWithGoogle(); }
+    catch (err) { if (statusMsg) statusMsg.textContent = err.message; haptic('error'); }
   });
   document.getElementById('btn-login-guest')?.addEventListener('click', async () => {
     const btn = document.getElementById('btn-login-guest');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Menyiapkan…'; }
     if (statusMsg) statusMsg.textContent = 'Membuat akun Guest di server...';
-    try {
-      await loginAsGuest();
-      haptic('success');
-      showLobby();
-    } catch (err) {
-      setAuthState('error', { title: err?.title, detail: err?.message, advice: err?.hint });
-      haptic('error');
-    } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '🐣 Main sebagai Guest'; }
-    }
+    try { await loginAsGuest(); haptic('success'); showLobby(); }
+    catch (err) { setAuthState('error', { title: err?.title, detail: err?.message, advice: err?.hint }); haptic('error'); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = '🐣 Main sebagai Guest'; } }
   });
   document.getElementById('btn-auth-retry')?.addEventListener('click', async () => {
     setAuthState('connecting');
-    try {
-      const profile = await retryConnection();
-      if (profile) { haptic('success'); showLobby(); }
-      else setAuthState('ready');
-    } catch (err) {
-      setAuthState('error', { title: err?.title, detail: err?.message, advice: err?.hint });
-      haptic('error');
-    }
+    try { const profile = await retryConnection(); if (profile) { haptic('success'); showLobby(); } else setAuthState('ready'); }
+    catch (err) { setAuthState('error', { title: err?.title, detail: err?.message, advice: err?.hint }); haptic('error'); }
     refreshServerChips();
   });
   document.getElementById('btn-auth-diagnose')?.addEventListener('click', () => { haptic('select'); openServerPanel(true); });
   document.getElementById('btn-offline-practice')?.addEventListener('click', () => {
-    startOfflinePractice();
-    haptic('select');
-    showLobby();
+    startOfflinePractice(); haptic('select'); showLobby();
     notify('🎮 Latihan Offline aktif. Progres tidak disimpan ke server.', 'gold');
   });
   document.getElementById('btn-logout')?.addEventListener('click', async () => {
-    await logout();
-    setAuthState('ready');
-    showView('auth');
-    refreshServerChips();
+    await logout(); setAuthState('ready'); showView('auth'); refreshServerChips();
   });
 }
 
@@ -270,10 +246,7 @@ function showView(name) {
   window.scrollTo({ top: 0 });
 }
 function showLobby() {
-  refreshLobbyProfile();
-  showView('lobby');
-  refreshServerChips();
-  applyOfflineGating();
+  refreshLobbyProfile(); showView('lobby'); refreshServerChips(); applyOfflineGating();
   try { ensureLobbySocial(); } catch (err) { console.warn('Social lobby gagal:', err); }
 }
 
@@ -288,18 +261,13 @@ function refreshLobbyProfile() {
   setText('lobby-gems', String(profile.gems));
   setText('lobby-stage-badge', `Stage ${evo.stage}`);
   setText('lobby-stage-name', evo.name);
-  setText('lobby-coins-bar-text', evo.nextCoins === 'MAX'
-    ? `${coins.toLocaleString('id-ID')} 🪙 (MAX)`
-    : `${coins.toLocaleString('id-ID')} / ${evo.nextCoins.toLocaleString('id-ID')} 🪙`);
+  setText('lobby-coins-bar-text', evo.nextCoins === 'MAX' ? `${coins.toLocaleString('id-ID')} 🪙 (MAX)` : `${coins.toLocaleString('id-ID')} / ${evo.nextCoins.toLocaleString('id-ID')} 🪙`);
   const bar = document.getElementById('lobby-exp-bar');
   if (bar) bar.style.width = `${evo.progressPct}%`;
   document.getElementById('lobby-shield-badge')?.classList.toggle('hidden', !profile.shield_active);
   document.getElementById('btn-claim-coins')?.classList.toggle('hidden', coins >= 50);
   const avatarEl = document.getElementById('lobby-egg-avatar');
-  if (avatarEl) {
-    avatarEl.className = 'w-14 h-14 shrink-0 egg-anim-idle';
-    avatarEl.innerHTML = getEggSVG(evo.stage, skin.shell, skin.accent);
-  }
+  if (avatarEl) { avatarEl.className = 'w-14 h-14 shrink-0 egg-anim-idle'; avatarEl.innerHTML = getEggSVG(evo.stage, skin.shell, skin.accent); }
   applyOfflineGating();
 }
 
@@ -316,9 +284,10 @@ function broadcastProgress(p, force = false) {
   broadcastArenaEvent('progress_update', { userId: profile.id, progress: pct(p), team: myTeam });
 }
 
-function startMatch(matchConfig) {
+async function startMatch(matchConfig) {
   stopMatchTimers();
-  currentMatch = { ...matchConfig, finished: false };
+  const matchKey = matchConfig.roomId ? `room:${matchConfig.roomId}` : `bot:${matchConfig.seed}`;
+  currentMatch = { ...matchConfig, matchKey, finished: false };
   remainingSeconds = 180;
   matchStartTime = Date.now();
   lastProgressBroadcast = 0;
@@ -327,10 +296,19 @@ function startMatch(matchConfig) {
   showView('arena');
   setClosingConfirmation(true);
 
+  const bet = matchConfig.betAmount || 50;
+  const esc = await placeBet(matchKey, bet);
+  if (!esc.ok) {
+    notify('🪙 Koin tidak cukup untuk meja ini.', 'bad');
+    exitArenaToLobby();
+    return;
+  }
+  refreshLobbyProfile();
+
   const meta = GAME_CLASSES[matchConfig.gameType] || GAME_CLASSES.balloon;
   const tier = BET_TIERS[matchConfig.botDifficulty || 'easy'] || BET_TIERS.easy;
   setText('arena-game-title', meta.title);
-  setText('arena-seed-badge', `Bet: ${matchConfig.betAmount || 50} 🪙 · ${tier.label}`);
+  setText('arena-seed-badge', `Bet: ${bet} 🪙 · ${tier.label}`);
   setText('arena-combo-badge', `Combo: 0/${meta.comboTarget}`);
   const mainCard = document.getElementById('arena-main-card');
   mainCard?.classList.remove('board-locked');
@@ -352,10 +330,9 @@ function startMatch(matchConfig) {
     isBotMatch: Boolean(matchConfig.isBotMatch),
     isRace: !matchConfig.isBotMatch,
     mode: matchConfig.mode,
-    betAmount: matchConfig.betAmount || 50,
+    betAmount: bet,
     onProgress: (p) => {
-      if (p > lastPct) haptic('light');
-      else if (p < lastPct) haptic('warning');
+      if (p > lastPct) haptic('light'); else if (p < lastPct) haptic('warning');
       lastPct = p;
       updatePlayerProgress(profile.id, p);
       broadcastProgress(p);
@@ -376,10 +353,7 @@ function updateClockBadge() {
   const mins = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
   const secs = String(remainingSeconds % 60).padStart(2, '0');
   const el = document.getElementById('arena-timer-badge');
-  if (el) {
-    el.textContent = `⏱️ ${mins}:${secs}`;
-    el.classList.toggle('timer-danger', remainingSeconds <= 30);
-  }
+  if (el) { el.textContent = `⏱️ ${mins}:${secs}`; el.classList.toggle('timer-danger', remainingSeconds <= 30); }
 }
 function startMatchClock() {
   matchClockTimer = setInterval(() => {
@@ -396,11 +370,7 @@ function startMatchClock() {
 function updatePlayerProgress(userId, p) {
   if (!currentMatch) return;
   const pl = currentMatch.players.find((r) => r.id === userId);
-  if (pl) {
-    pl.progress = Math.min(100, Math.max(0, pct(p)));
-    renderRaceTrack();
-    renderOpponentsStrip();
-  }
+  if (pl) { pl.progress = Math.min(100, Math.max(0, pct(p))); renderRaceTrack(); renderOpponentsStrip(); }
 }
 
 function renderRaceTrack() {
@@ -447,20 +417,14 @@ function renderOpponentsStrip() {
       const skin = EGG_SKINS[opp.skin] || EGG_SKINS.classic;
       const stage = opp.egg_stage || getEvolutionInfo(opp.coins ?? 250).stage;
       const barColor = opp.team === 'red' ? 'bg-rose-400' : opp.team === 'blue' ? 'bg-sky-400' : 'bg-amber-400';
-      const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>'
-        : opp.team === 'blue' ? '<span class="chip !text-[8px] !px-1 bg-sky-200">BIRU</span>' : '';
+      const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>' : opp.team === 'blue' ? '<span class="chip !text-[8px] !px-1 bg-sky-200">BIRU</span>' : '';
       return `<div id="opp-card-${opp.id}" data-opp="${opp.id}" class="cutout-card-sm bg-white flex items-center gap-2">
         <div class="w-9 h-9 shrink-0 egg-anim-idle">${getEggSVG(stage, skin.shell, skin.accent)}</div>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center justify-between gap-1 text-[11px] font-bold">
-            <span class="truncate">${opp.username}</span><span data-pct>0%</span>
-          </div>
-          <div class="h-2 bg-slate-200 border border-slate-800 rounded-full overflow-hidden mt-1">
-            <div data-bar class="h-full ${barColor} transition-all duration-300" style="width:0%"></div>
-          </div>
+          <div class="flex items-center justify-between gap-1 text-[11px] font-bold"><span class="truncate">${opp.username}</span><span data-pct>0%</span></div>
+          <div class="h-2 bg-slate-200 border border-slate-800 rounded-full overflow-hidden mt-1"><div data-bar class="h-full ${barColor} transition-all duration-300" style="width:0%"></div></div>
           <div class="flex gap-1 mt-1" data-stun>${teamChip}</div>
-        </div>
-      </div>`;
+        </div></div>`;
     }).join('');
   }
   others.forEach((opp) => {
@@ -470,10 +434,8 @@ function renderOpponentsStrip() {
     card.querySelector('[data-bar]').style.width = `${pct(opp.progress)}%`;
     const stunned = opp.stunnedUntil && opp.stunnedUntil > Date.now();
     card.classList.toggle('opp-stunned', Boolean(stunned));
-    const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>'
-      : opp.team === 'blue' ? '<span class="chip !text-[8px] !px-1 bg-sky-200">BIRU</span>' : '';
-    card.querySelector('[data-stun]').innerHTML = teamChip + (stunned
-      ? `<span class="chip !text-[8px] !px-1 bg-sky-100">❄️ ${Math.ceil((opp.stunnedUntil - Date.now()) / 1000)}s</span>` : '');
+    const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>' : opp.team === 'blue' ? '<span class="chip !text-[8px] !px-1 bg-sky-200">BIRU</span>' : '';
+    card.querySelector('[data-stun]').innerHTML = teamChip + (stunned ? `<span class="chip !text-[8px] !px-1 bg-sky-100">❄️ ${Math.ceil((opp.stunnedUntil - Date.now()) / 1000)}s</span>` : '');
   });
   activeGameInstance?.syncPlayers?.(currentMatch.players);
 }
@@ -485,17 +447,14 @@ function triggerOutgoingSabotage() {
   const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team;
   const opponents = currentMatch.players.filter((p) => p.id !== profile.id && (!myTeam || p.team !== myTeam));
   if (!opponents.length) return;
-  const target = currentMatch.mode === '2v2'
-    ? opponents[Math.floor(Math.random() * opponents.length)]
-    : [...opponents].sort((a, b) => b.progress - a.progress)[0];
+  const target = currentMatch.mode === '2v2' ? opponents[Math.floor(Math.random() * opponents.length)] : [...opponents].sort((a, b) => b.progress - a.progress)[0];
   setText('arena-combo-badge', `⚡ SERANG ${target.username}!`);
   broadcastArenaEvent('player_attack', { fromId: profile.id, fromName: profile.username, targetId: target.id, attackType });
   if (currentMatch.isBotMatch && target.isBot) {
     target.stunnedUntil = Date.now() + FX[attackType].lockMs;
     if (FX[attackType].progressDelta) target.progress = Math.max(0, target.progress + FX[attackType].progressDelta);
     notify(`⚡ ${FX[attackType].label}! ${target.username} terhambat!`, 'gold');
-    renderRaceTrack();
-    renderOpponentsStrip();
+    renderRaceTrack(); renderOpponentsStrip();
   }
 }
 
@@ -527,16 +486,13 @@ function startBotSimulation() {
   for (const p of currentMatch.players) {
     if (!p.isBot) continue;
     p._botTarget = tier.finishSec * 1000 * (1 + (Math.random() * 2 - 1) * tier.variance);
-    p._botElapsed = 0;
-    p._botPauseUntil = 0;
+    p._botElapsed = 0; p._botPauseUntil = 0;
     p._botNextAttack = now0 + 4000 + Math.random() * 4000;
   }
   let lastTick = now0;
   botTimer = setInterval(() => {
     if (!currentMatch || currentMatch.finished) return;
-    const now = Date.now();
-    const dt = now - lastTick;
-    lastTick = now;
+    const now = Date.now(); const dt = now - lastTick; lastTick = now;
     const profile = getCurrentProfile();
     const myTeam = currentMatch.players.find((r) => r.id === profile.id)?.team;
     for (const p of currentMatch.players) {
@@ -549,8 +505,7 @@ function startBotSimulation() {
         }
         p.progress = Math.min(100, Math.round((p._botElapsed / p._botTarget) * 100));
       }
-      if (!stunned && now >= p._botNextAttack && now >= botAttackCooldownUntil && now >= playerImmuneUntil
-          && (!myTeam || p.team !== myTeam)) {
+      if (!stunned && now >= p._botNextAttack && now >= botAttackCooldownUntil && now >= playerImmuneUntil && (!myTeam || p.team !== myTeam)) {
         p._botNextAttack = now + tier.attackCooldownMs * (0.8 + Math.random() * 0.4);
         botAttackCooldownUntil = now + tier.attackCooldownMs;
         const type = ['freeze', 'smoke', 'shuffle'][Math.floor(Math.random() * 3)];
@@ -559,8 +514,7 @@ function startBotSimulation() {
       }
       if (p.progress >= 100) { finishMatch(p.id); return; }
     }
-    renderRaceTrack();
-    renderOpponentsStrip();
+    renderRaceTrack(); renderOpponentsStrip();
   }, 250);
 }
 
@@ -580,30 +534,24 @@ async function finishMatch(winnerId) {
   if (me) broadcastProgress(me.progress, true);
   if (winnerId === profile.id && !currentMatch.isBotMatch) broadcastArenaEvent('match_win', { winnerId });
   await processMatchCompletion({
-    matchConfig: currentMatch,
-    winnerId,
-    durationSeconds,
+    matchConfig: currentMatch, winnerId, durationSeconds,
     onBackToLobby: exitArenaToLobby,
-    onReplay: () => startMatch({
-      ...currentMatch,
-      seed: Math.floor(Math.random() * 1000000),
-      players: currentMatch.players.map((p) => ({ ...p, progress: 0, stunnedUntil: 0 })),
-    }),
+    onReplay: () => startMatch({ ...currentMatch, seed: Math.floor(Math.random() * 1000000), players: currentMatch.players.map((p) => ({ ...p, progress: 0, stunnedUntil: 0 })) }),
   });
   refreshLobbyProfile();
   refreshServerChips();
 }
 
 function stopMatchTimers() {
-  clearInterval(botTimer);
-  clearInterval(matchClockTimer);
-  botTimer = null;
-  matchClockTimer = null;
+  clearInterval(botTimer); clearInterval(matchClockTimer);
+  botTimer = null; matchClockTimer = null;
   activeGameInstance?.destroy?.();
   activeGameInstance = null;
 }
 
-function exitArenaToLobby() {
+async function exitArenaToLobby() {
+  const unfinished = currentMatch && !currentMatch.finished;
+  const key = currentMatch?.matchKey;
   stopMatchTimers();
   setClosingConfirmation(false);
   const mainCard = document.getElementById('arena-main-card');
@@ -612,6 +560,9 @@ function exitArenaToLobby() {
   document.getElementById('modal-result')?.classList.add('hidden');
   document.getElementById('modal-evolution')?.classList.add('hidden');
   leaveRoom();
+  if (unfinished && key) { await forfeitBet(key); notify('🏳️ Keluar mid-match: taruhan hangus.', 'gold'); }
+  currentMatch = null;
+  await refreshProfile();
   showLobby();
 }
 

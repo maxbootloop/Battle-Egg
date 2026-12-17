@@ -1,12 +1,15 @@
+// js/shop.js
 // ============================================================================
-// BattleEgg Portal - Toko Kosmetik & Isi Ulang Gems
+// BattleEgg Portal - Toko Kosmetik. FASE 3a: pembelian via RPC purchase_item.
+// Top-up gratis dihapus; Stars menyusul (Fase 3b).
 // ============================================================================
 import { COSMETIC_CATALOG, EGG_SKINS } from './config.js';
-import { getCurrentProfile, getInventory, addInventoryItem, updateProfileStats, isServerProfile } from './auth.js';
+import { getCurrentProfile, getInventory, updateProfileStats, isServerProfile } from './auth.js';
 import { getEggSVG } from './assets/eggs.js';
 import { getCardBackSVG } from './assets/cards.js';
 import { haptic } from './telegram.js';
 import { notify } from './server-status.js';
+import { purchaseItem } from './economy.js';
 
 let activeCat = 'egg_skin';
 let onChangeCb = null;
@@ -22,16 +25,11 @@ export function initShop(onChange) {
   onChangeCb = onChange;
   if (bound) return;
   bound = true;
-
   const shop = document.getElementById('modal-shop');
   const topup = document.getElementById('modal-topup');
   if (!shop) return;
 
-  document.getElementById('btn-open-shop')?.addEventListener('click', () => {
-    renderShop();
-    shop.classList.remove('hidden');
-    haptic('light');
-  });
+  document.getElementById('btn-open-shop')?.addEventListener('click', () => { renderShop(); shop.classList.remove('hidden'); haptic('light'); });
   document.getElementById('btn-close-shop')?.addEventListener('click', () => shop.classList.add('hidden'));
   shop.addEventListener('click', (e) => { if (e.target === shop) shop.classList.add('hidden'); });
 
@@ -39,8 +37,7 @@ export function initShop(onChange) {
     tab.addEventListener('click', () => {
       activeCat = tab.dataset.cat;
       document.querySelectorAll('.shop-tab').forEach((t) => t.classList.toggle('active', t === tab));
-      haptic('select');
-      renderShop();
+      haptic('select'); renderShop();
     });
   });
 
@@ -63,17 +60,9 @@ export function initShop(onChange) {
   topup?.addEventListener('click', (e) => { if (e.target === topup) topup.classList.add('hidden'); });
 
   document.querySelectorAll('.topup-pack').forEach((pack) => {
-    pack.addEventListener('click', async () => {
-      const p = getCurrentProfile();
-      if (!p) return;
-      const amount = Number(pack.dataset.gems) || 0;
-      await updateProfileStats({ gems: (p.gems || 0) + amount });
-      haptic('success');
-      notify(`💎 +${amount} Gems masuk (mode uji).`, 'gold');
-      const label = document.getElementById('topup-gems');
-      if (label) label.textContent = getCurrentProfile().gems;
-      renderShop();
-      onChangeCb?.();
+    pack.addEventListener('click', () => {
+      haptic('warning');
+      notify('⭐ Pembayaran Telegram Stars menyusul (Fase 3b). Gems belum bisa diisi ulang.', 'gold');
     });
   });
 }
@@ -97,10 +86,8 @@ function renderShop() {
   if (!profile || !grid) return;
   const gemsLabel = document.getElementById('shop-gems');
   if (gemsLabel) gemsLabel.textContent = profile.gems ?? 0;
-
   const inventory = getInventory();
   const items = COSMETIC_CATALOG.filter((i) => i.category === activeCat);
-
   grid.innerHTML = items.map((item) => {
     const owned = inventory.includes(item.id);
     const equipped = profile[`equipped_${item.category}`] === item.id;
@@ -139,10 +126,12 @@ async function handleAction(action, id, cat) {
       notify(`💎 Gems kurang. Butuh ${item.price_gems}, punya ${profile.gems ?? 0}.`, 'bad');
       return;
     }
-    const patch = { gems: (profile.gems ?? 0) - item.price_gems };
-    if (cat === 'shield') patch.shield_active = true;
-    await updateProfileStats(patch);
-    await addInventoryItem(id);
+    const res = await purchaseItem(item);
+    if (!res.ok) {
+      haptic('error');
+      notify(res.reason === 'insufficient' ? '💎 Gems kurang.' : 'Pembelian gagal.', 'bad');
+      return;
+    }
     haptic('success');
     notify(cat === 'shield' ? '🛡️ Egg Shield aktif!' : `🎉 ${item.name} dibeli!`, 'good');
   } else if (action === 'equip') {
