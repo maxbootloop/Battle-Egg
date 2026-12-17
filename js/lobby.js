@@ -1,6 +1,8 @@
+// js/lobby.js
 // ============================================================================
-// BattleEgg Portal - Lobby & Room (SERVER SAJA, tanpa mode demo)
-// Undangan memakai deep link Telegram bila berjalan di Mini App.
+// BattleEgg Portal - Lobby & Room (SERVER SAJA) + Social Lobby
+// Pembuatan room kini memverifikasi baris profil secara eksplisit dan
+// memulihkan diri bila FK rooms_host_id_fkey sempat menolak insert.
 // ============================================================================
 import { getSupabase, EGG_SKINS, BET_TIERS } from './config.js';
 import { getCurrentProfile, ensureProfileRow, isServerProfile } from './auth.js';
@@ -16,8 +18,17 @@ let activeRoom = null;
 let isHost = false;
 let isReady = true;
 let realtimeChannel = null;
+let lobbyChannel = null;
 let onMatchStartCallback = null;
 let onRealtimeEventCallback = null;
+let countdownTimer = null;
+let countdownLeft = 0;
+let lastChatAt = 0;
+let socialBound = false;
+
+const MATCH_WAIT_SEC = 8;
+const CHAT_MAX = 40;
+const REPAIR_HINT = 'Jalankan supabase/repair_profiles_rooms.sql di Supabase SQL Editor (sekali), lalu masuk ulang.';
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -75,6 +86,7 @@ export function initLobby({ onMatchStart, onRealtimeEvent }) {
     });
   });
 
+  document.getElementById('btn-start-match')?.addEventListener('click', quickMatch);
   document.getElementById('btn-quick-play')?.addEventListener('click', () => {
     const profile = getCurrentProfile();
     if (!profile) { notify('Masuk dulu untuk bermain.', 'bad'); return; }
@@ -93,14 +105,131 @@ export function initLobby({ onMatchStart, onRealtimeEvent }) {
     });
   });
 
-  document.getElementById('btn-create-room')?.addEventListener('click', createRoom);
+  document.getElementById('btn-create-room')?.addEventListener('click', () => createRoom(false));
   document.getElementById('btn-join-room')?.addEventListener('click', joinRoomByInput);
   document.getElementById('btn-leave-room')?.addEventListener('click', leaveRoom);
-  document.getElementById('btn-start-room')?.addEventListener('click', startHostedRoom);
+  document.getElementById('btn-start-room')?.addEventListener('click', () => startHostedRoom(false));
+  document.getElementById('btn-fill-bots')?.addEventListener('click', () => startHostedRoom(true));
   document.getElementById('btn-toggle-ready')?.addEventListener('click', toggleReadyState);
   document.getElementById('btn-copy-invite')?.addEventListener('click', copyInviteLink);
+
+  bindSocialUI();
 }
 
+/* ---------------- Social lobby ---------------- */
+function bindSocialUI() {
+  if (socialBound) return;
+  socialBound = true;
+  const panel = document.getElementById('lobby-social');
+  const toggle = document.getElementById('btn-social-toggle');
+  try {
+    if (localStorage.getItem('battleegg_social_min') === '1') panel?.classList.add('minimized');
+  } catch { /* noop */ }
+  toggle?.addEventListener('click', () => {
+    const min = panel?.classList.toggle('minimized');
+    try { localStorage.setItem('battleegg_social_min', min ? '1' : '0'); } catch { /* noop */ }
+    haptic('select');
+  });
+  document.getElementById('chat-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('chat-input');
+    const text = (input?.value || '').trim().slice(0, 120);
+    if (!text) return;
+    const now = Date.now();
+    if (now - lastChatAt < 1500) { notify('Pelan-pelan 🙂 tunggu sebentar sebelum kirim lagi.', 'gold'); return; }
+    lastChatAt = now;
+    const p = getCurrentProfile();
+    const msg = { id: p?.id || 'local', name: p?.username || 'Kamu', text, ts: now };
+    if (lobbyChannel) lobbyChannel.send({ type: 'broadcast', event: 'lobby_chat', payload: msg });
+    appendChat(msg, true);
+    if (input) input.value = '';
+    haptic('light');
+  });
+}
+
+export function ensureLobbySocial() {
+  bindSocialUI();
+  const sb = getSupabase();
+  const profile = getCurrentProfile();
+  const dot = document.querySelector('#lobby-social .ls-dot');
+  if (!sb || !profile || !isServerProfile()) {
+    dot?.classList.add('off');
+    setOnlineCount(null);
+    renderOnlineList([]);
+    return;
+  }
+  dot?.classList.remove('off');
+  if (lobbyChannel) return;
+  lobbyChannel = sb.channel('lobby:global', { config: { presence: { key: profile.id } } });
+  lobbyChannel
+    .on('presence', { event: 'sync' }, () => {
+      const members = Object.values(lobbyChannel.presenceState()).flat();
+      setOnlineCount(members.length);
+      renderOnlineList(members);
+    })
+    .on('broadcast', { event: 'lobby_chat' }, ({ payload }) => {
+      if (payload && payload.id !== profile.id) appendChat(payload, false);
+    })
+    .subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await lobbyChannel.track({
+          id: profile.id, username: profile.username,
+          coins: profile.coins ?? 250, stage: getEvolutionInfo(profile.coins ?? 250).stage,
+        });
+        appendChat({ sys: true, text: 'Kamu masuk ke lobby. Sapa pemain lain! 👋' }, false);
+      }
+    });
+}
+
+function setOnlineCount(n) {
+  const el = document.getElementById('online-count');
+  if (el) el.textContent = n === null ? '—' : String(n);
+}
+
+function renderOnlineList(members) {
+  const list = document.getElementById('online-list');
+  if (!list) return;
+  const me = getCurrentProfile();
+  list.innerHTML = '';
+  if (!members.length) {
+    const d = document.createElement('span');
+    d.className = 'ls-empty';
+    d.textContent = 'Belum ada pemain online terlihat. Undang teman lewat room!';
+    list.appendChild(d);
+    return;
+  }
+  members.slice(0, 30).forEach((m) => {
+    const chip = document.createElement('span');
+    chip.className = 'ls-player' + (m.id === me?.id ? ' me' : '');
+    const name = document.createElement('span');
+    name.textContent = m.username || 'Pemain';
+    const st = document.createElement('span');
+    st.className = 'st';
+    st.textContent = `S${m.stage || 1}`;
+    chip.append(name, st);
+    list.appendChild(chip);
+  });
+}
+
+function appendChat(msg, mine) {
+  const log = document.getElementById('chat-log');
+  if (!log) return;
+  const row = document.createElement('div');
+  row.className = 'ls-msg' + (msg.sys ? ' sys' : '') + (mine ? ' me' : '');
+  if (msg.sys) row.textContent = msg.text;
+  else {
+    const b = document.createElement('b');
+    b.textContent = (msg.name || 'Pemain') + ': ';
+    const t = document.createElement('span');
+    t.textContent = msg.text;
+    row.append(b, t);
+  }
+  log.appendChild(row);
+  while (log.children.length > CHAT_MAX) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+/* ---------------- Racer & bot ---------------- */
 function toRacer(profile, team = null, isBot = false) {
   const coins = profile.coins ?? 250;
   return {
@@ -137,8 +266,77 @@ function requireServerProfile() {
   return profile;
 }
 
-async function createRoom() {
+async function requireVerifiedProfile() {
   const profile = requireServerProfile();
+  if (!profile) return null;
+  const ok = await ensureProfileRow(profile);
+  if (!ok) {
+    haptic('error');
+    notify('Profil belum terdaftar di server. ' + REPAIR_HINT, 'bad');
+    return null;
+  }
+  return profile;
+}
+
+/* ---------------- START matchmake ---------------- */
+async function quickMatch() {
+  const profile = getCurrentProfile();
+  if (!profile) { notify('Masuk dulu untuk bermain.', 'bad'); return; }
+  const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
+  if ((profile.coins ?? 0) < tier.betAmount) {
+    haptic('warning');
+    notify(`🪙 Koin kurang untuk meja ${tier.betAmount}.`, 'bad');
+    return;
+  }
+  const sb = getSupabase();
+  if (!sb || !isServerProfile()) {
+    notify('Server tidak terjangkau — mulai latihan bot.', 'gold');
+    document.getElementById('btn-quick-play')?.click();
+    return;
+  }
+  const btn = document.getElementById('btn-start-match');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Mencari lawan…'; }
+  try {
+    const verified = await requireVerifiedProfile();
+    if (!verified) return;
+    const { data: rooms } = await sb.from('rooms').select('*')
+      .eq('status', 'waiting').eq('game_type', selectedGame).eq('mode', selectedMode)
+      .eq('bet_amount', tier.betAmount).order('created_at', { ascending: false }).limit(1);
+    if (rooms && rooms.length) {
+      await joinRoom(rooms[0]);
+      notify(`🌐 Digabungkan ke meja ${rooms[0].code} (${tier.betAmount} 🪙). Menunggu host…`, 'good');
+    } else {
+      await createRoom(true);
+    }
+  } catch (err) {
+    notify('Gagal mencari lawan: ' + (err?.message || err), 'bad');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '▶ START — Cari Lawan'; }
+  }
+}
+
+function startCountdown() {
+  stopCountdown();
+  countdownLeft = MATCH_WAIT_SEC;
+  const chip = document.getElementById('match-countdown');
+  chip?.classList.remove('hidden');
+  const tick = () => {
+    if (chip) chip.textContent = `⏳ Mulai dalam ${countdownLeft}s`;
+    if (countdownLeft <= 0) { stopCountdown(); startHostedRoom(true); return; }
+    countdownLeft -= 1;
+  };
+  tick();
+  countdownTimer = setInterval(tick, 1000);
+}
+function stopCountdown() {
+  clearInterval(countdownTimer);
+  countdownTimer = null;
+  document.getElementById('match-countdown')?.classList.add('hidden');
+}
+
+/* ---------------- Custom room ---------------- */
+async function createRoom(viaQuick) {
+  const profile = await requireVerifiedProfile();
   if (!profile) return;
   const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
   if ((profile.coins ?? 0) < tier.betAmount) {
@@ -146,30 +344,30 @@ async function createRoom() {
     notify(`🪙 Koin kurang untuk meja ${tier.betAmount} Koin.`, 'bad');
     return;
   }
-
   const btn = document.getElementById('btn-create-room');
   if (btn) { btn.disabled = true; btn.textContent = '⏳ Membuat…'; }
-
   try {
-    if (!(await ensureProfileRow(profile))) throw new Error('Baris profil belum siap di server.');
     const supabase = getSupabase();
-    const code = generateRoomCode();
-    const gameSeed = Math.floor(Math.random() * 1000000);
     const payload = {
-      code, host_id: profile.id, game_type: selectedGame, mode: selectedMode,
-      max_players: selectedMode === '2v2' ? 4 : 5, seed: String(gameSeed), status: 'waiting',
+      code: generateRoomCode(), host_id: profile.id, game_type: selectedGame, mode: selectedMode,
+      max_players: selectedMode === '2v2' ? 4 : 5, seed: String(Math.floor(Math.random() * 1000000)),
+      status: 'waiting', bet_amount: tier.betAmount,
     };
     let { data: room, error } = await supabase.from('rooms').insert(payload).select().single();
     if (error && error.code === '23503') {
-      await ensureProfileRow(profile);
+      const repaired = await ensureProfileRow(profile);
+      if (!repaired) throw new Error('Profil belum terdaftar di server. ' + REPAIR_HINT);
       ({ data: room, error } = await supabase.from('rooms').insert({ ...payload, code: generateRoomCode() }).select().single());
     }
-    if (error) throw new Error(error.message);
-
+    if (error) {
+      if (error.code === '23503') throw new Error('FK profil masih menolak. ' + REPAIR_HINT);
+      throw new Error(error.message);
+    }
     isHost = true; isReady = true;
     haptic('success');
-    enterWaitingRoom({ ...room, betAmount: tier.betAmount, botDifficulty: tier.id });
-    notify(`🌐 Room ${room.code} aktif di server. Bagikan undangan!`, 'good');
+    enterWaitingRoom({ ...room, botDifficulty: tier.id });
+    notify(`🌐 Room ${room.code} aktif · meja ${tier.betAmount} 🪙. Bagikan undangan!`, 'good');
+    if (viaQuick) startCountdown();
   } catch (err) {
     haptic('error');
     notify('Gagal membuat room: ' + (err?.message || err), 'bad');
@@ -181,25 +379,17 @@ async function createRoom() {
 async function joinRoomByInput() {
   const code = document.getElementById('input-room-code')?.value.trim().toUpperCase();
   if (!code) { notify('Masukkan kode room 4 huruf.', 'bad'); return; }
-  const profile = requireServerProfile();
+  const profile = await requireVerifiedProfile();
   if (!profile) return;
-
   const btn = document.getElementById('btn-join-room');
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   try {
-    await ensureProfileRow(profile);
     const supabase = getSupabase();
     const { data: room, error } = await supabase.from('rooms').select('*').eq('code', code).maybeSingle();
     if (error) throw new Error(error.message);
     if (!room) { haptic('warning'); notify(`Room ${code} tidak ditemukan.`, 'bad'); return; }
     if (room.status && room.status !== 'waiting') { haptic('warning'); notify('Room itu sudah mulai bermain.', 'bad'); return; }
-
-    isHost = room.host_id === profile.id;
-    isReady = true;
-    const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
-    haptic('success');
-    enterWaitingRoom({ ...room, betAmount: tier.betAmount, botDifficulty: tier.id });
-    notify(`🌐 Bergabung ke room ${code}`, 'good');
+    await joinRoom(room);
   } catch (err) {
     haptic('error');
     notify('Gagal bergabung: ' + (err?.message || err), 'bad');
@@ -208,12 +398,25 @@ async function joinRoomByInput() {
   }
 }
 
+async function joinRoom(room) {
+  const profile = getCurrentProfile();
+  isHost = room.host_id === profile.id;
+  isReady = true;
+  const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
+  haptic('success');
+  enterWaitingRoom({ ...room, botDifficulty: tier.id });
+  if (!isHost) notify(`🌐 Bergabung ke room ${room.code} · meja ${room.bet_amount ?? 50} 🪙 (stake host).`, 'good');
+}
+
 function enterWaitingRoom(room) {
   activeRoom = room;
   document.getElementById('evolution-guide-panel')?.classList.add('hidden');
   document.getElementById('room-waiting-panel')?.classList.remove('hidden');
   document.getElementById('waiting-room-code').textContent = room.code;
+  const stake = document.getElementById('waiting-stake');
+  if (stake) stake.textContent = `🪙 Meja ${room.bet_amount ?? 50}`;
   document.getElementById('btn-start-room')?.classList.toggle('hidden', !isHost);
+  document.getElementById('btn-fill-bots')?.classList.toggle('hidden', !isHost);
   const readyBtn = document.getElementById('btn-toggle-ready');
   if (readyBtn) {
     readyBtn.textContent = '✓ Siap';
@@ -230,11 +433,10 @@ function subscribeRoomChannel(room) {
   const profile = getCurrentProfile();
   if (!supabase || !profile) return;
   if (realtimeChannel) supabase.removeChannel(realtimeChannel);
-
   realtimeChannel = supabase.channel(`room:${room.code}`, { config: { presence: { key: profile.id } } });
   realtimeChannel
     .on('presence', { event: 'sync' }, () => renderWaitingPlayers(Object.values(realtimeChannel.presenceState()).flat()))
-    .on('broadcast', { event: 'game_start' }, ({ payload }) => onMatchStartCallback?.(payload))
+    .on('broadcast', { event: 'game_start' }, ({ payload }) => { stopCountdown(); onMatchStartCallback?.(payload); })
     .on('broadcast', { event: 'progress_update' }, ({ payload }) => onRealtimeEventCallback?.('progress_update', payload))
     .on('broadcast', { event: 'player_attack' }, ({ payload }) => onRealtimeEventCallback?.('player_attack', payload))
     .on('broadcast', { event: 'table_event' }, ({ payload }) => onRealtimeEventCallback?.('table_event', payload))
@@ -264,7 +466,7 @@ async function toggleReadyState() {
 
 async function copyInviteLink() {
   if (!activeRoom) return;
-  const res = await shareInvite(activeRoom.code, activeRoom.betAmount || 50);
+  const res = await shareInvite(activeRoom.code, activeRoom.bet_amount || 50);
   haptic('light');
   if (res === 'shared') notify('📤 Jendela berbagi Telegram dibuka.', 'good');
   else if (res === 'copied') notify('🔗 Link undangan disalin.', 'good');
@@ -283,7 +485,8 @@ function renderWaitingPlayers(members) {
     const teamBadge = m.team === 'red'
       ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-rose-200 border border-slate-800">Tim Merah</span>'
       : m.team === 'blue'
-        ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-sky-200 border border-slate-800">Tim Biru</span>' : '';
+        ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-sky-200 border border-slate-800">Tim Biru</span>'
+        : '';
     return `<div class="flex items-center gap-2 p-1.5 rounded-xl bg-amber-50 border-2 border-slate-800">
       <div class="w-7 h-7">${getEggSVG(m.egg_stage || 1, skin.shell, skin.accent)}</div>
       <span class="font-bold flex-1 truncate text-xs">${m.username}</span>${teamBadge}
@@ -292,24 +495,30 @@ function renderWaitingPlayers(members) {
   }).join('');
 }
 
-async function startHostedRoom() {
+async function startHostedRoom(fillBots) {
   if (!activeRoom || !realtimeChannel || !isHost) return;
-  const members = Object.values(realtimeChannel.presenceState()).flat();
-  if (members.length < 2) {
+  stopCountdown();
+  let members = Object.values(realtimeChannel.presenceState()).flat();
+  if (members.length < 2 && !fillBots) {
     haptic('warning');
-    notify('Butuh minimal 2 pemain. Undang teman lewat tombol undangan.', 'bad');
+    notify('Butuh minimal 2 pemain. Undang teman atau tekan "Isi Bot & Mulai".', 'bad');
     return;
   }
   const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
-  const players = members.map((m, i) => ({
+  const stake = activeRoom.bet_amount ?? tier.betAmount;
+  let players = members.map((m, i) => ({
     ...m, progress: 0, stunnedUntil: 0,
     team: activeRoom.mode === '2v2' ? (i % 2 === 0 ? 'red' : 'blue') : null,
   }));
+  if (fillBots && players.length < 2) {
+    const bots = generateBotRacers(activeRoom.mode);
+    players = [...players, ...bots].slice(0, activeRoom.mode === '2v2' ? 4 : 5);
+    notify('🤖 Pemain kurang — bot mengisi meja.', 'gold');
+  }
   const payload = {
     isBotMatch: false, roomId: activeRoom.id,
     gameType: activeRoom.game_type || selectedGame, mode: activeRoom.mode,
-    betAmount: activeRoom.betAmount || tier.betAmount,
-    botDifficulty: activeRoom.botDifficulty || tier.id,
+    betAmount: stake, botDifficulty: activeRoom.botDifficulty || tier.id,
     seed: Math.floor(Math.random() * 1000000), players,
   };
   try { await getSupabase()?.from('rooms').update({ status: 'playing' }).eq('id', activeRoom.id); } catch { /* noop */ }
@@ -319,6 +528,7 @@ async function startHostedRoom() {
 }
 
 export async function leaveRoom() {
+  stopCountdown();
   const supabase = getSupabase();
   if (realtimeChannel && supabase) {
     await supabase.removeChannel(realtimeChannel);

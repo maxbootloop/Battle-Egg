@@ -10,7 +10,7 @@ import * as CFG from './config.js';
 import { getEvolutionInfo } from './egg.js';
 import { getEggSVG } from './assets/eggs.js';
 import { triggerAttackVFX } from './assets/vfx.js';
-import { initLobby, broadcastArenaEvent, leaveRoom } from './lobby.js';
+import { initLobby, broadcastArenaEvent, leaveRoom, ensureLobbySocial } from './lobby.js';
 import { processMatchCompletion } from './progression.js';
 import { initServerStatus, refreshServerChips, notify, openServerPanel } from './server-status.js';
 import { initTelegram, haptic, setBackButton, setClosingConfirmation } from './telegram.js';
@@ -27,6 +27,7 @@ const BET_TIERS = CFG.BET_TIERS || RT.betTiers;
 const EVOLUTION_STAGES = CFG.EVOLUTION_STAGES || RT.evolutionStages;
 const FEATURES = CFG.FEATURES || RT.features || { googleLogin: false };
 const boot = window.BattleEggBoot || { ready() {}, fail() {}, stage() {} };
+const pct = (v) => Math.round(Number(v) || 0);
 
 const GAME_CLASSES = {
   balloon: { cls: BattleBalloonGame, title: '🎈 Adu Pecah Balon', comboTarget: 5 },
@@ -67,7 +68,6 @@ function setAuthState(state, info = {}) {
   }
 }
 
-/* ---------- Arena satu layar ---------- */
 function fitArena() {
   if (!viewArena || viewArena.classList.contains('hidden')) return;
   const tg = window.Telegram?.WebApp;
@@ -85,7 +85,6 @@ try {
   window.Telegram?.WebApp?.onEvent?.('fullscreenChanged', scheduleFit);
 } catch { /* noop */ }
 
-/* ---------- Suara global ---------- */
 function syncSoundButtons() {
   const muted = Boolean(window.BattleEggAudio?.isMuted());
   document.querySelectorAll('.btn-sound').forEach((b) => {
@@ -111,7 +110,7 @@ function bindSoundButtons() {
 
 function applyOfflineGating() {
   const off = isOfflinePractice();
-  ['btn-create-room', 'btn-join-room', 'input-room-code'].forEach((id) => {
+  ['btn-create-room', 'btn-join-room', 'input-room-code', 'btn-start-match'].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.disabled = off;
@@ -269,7 +268,13 @@ function showView(name) {
   if (name === 'arena') scheduleFit();
   window.scrollTo({ top: 0 });
 }
-function showLobby() { refreshLobbyProfile(); showView('lobby'); refreshServerChips(); applyOfflineGating(); }
+function showLobby() {
+  refreshLobbyProfile();
+  showView('lobby');
+  refreshServerChips();
+  applyOfflineGating();
+  try { ensureLobbySocial(); } catch (err) { console.warn('Social lobby gagal:', err); }
+}
 
 function refreshLobbyProfile() {
   const profile = getCurrentProfile();
@@ -300,14 +305,14 @@ function refreshLobbyProfile() {
 // ============================================================================
 // ARENA
 // ============================================================================
-function broadcastProgress(pct, force = false) {
+function broadcastProgress(p, force = false) {
   const profile = getCurrentProfile();
   if (!profile || !currentMatch) return;
   const now = Date.now();
   if (!force && now - lastProgressBroadcast < PROGRESS_BROADCAST_MS) return;
   lastProgressBroadcast = now;
-  const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team || null;
-  broadcastArenaEvent('progress_update', { userId: profile.id, progress: pct, team: myTeam });
+  const myTeam = currentMatch.players.find((x) => x.id === profile.id)?.team || null;
+  broadcastArenaEvent('progress_update', { userId: profile.id, progress: pct(p), team: myTeam });
 }
 
 function startMatch(matchConfig) {
@@ -347,12 +352,12 @@ function startMatch(matchConfig) {
     isRace: !matchConfig.isBotMatch,
     mode: matchConfig.mode,
     betAmount: matchConfig.betAmount || 50,
-    onProgress: (pct) => {
-      if (pct > lastPct) haptic('light');
-      else if (pct < lastPct) haptic('warning');
-      lastPct = pct;
-      updatePlayerProgress(profile.id, pct);
-      broadcastProgress(pct);
+    onProgress: (p) => {
+      if (p > lastPct) haptic('light');
+      else if (p < lastPct) haptic('warning');
+      lastPct = p;
+      updatePlayerProgress(profile.id, p);
+      broadcastProgress(p);
     },
     onCombo: (count, target) => setText('arena-combo-badge', `Combo: ${count}/${target}`),
     onComboAttack: () => { haptic('heavy'); triggerOutgoingSabotage(); },
@@ -387,11 +392,11 @@ function startMatchClock() {
   }, 1000);
 }
 
-function updatePlayerProgress(userId, pct) {
+function updatePlayerProgress(userId, p) {
   if (!currentMatch) return;
-  const p = currentMatch.players.find((r) => r.id === userId);
-  if (p) {
-    p.progress = Math.min(100, Math.max(0, pct));
+  const pl = currentMatch.players.find((r) => r.id === userId);
+  if (pl) {
+    pl.progress = Math.min(100, Math.max(0, pct(p)));
     renderRaceTrack();
     renderOpponentsStrip();
   }
@@ -460,8 +465,8 @@ function renderOpponentsStrip() {
   others.forEach((opp) => {
     const card = strip.querySelector(`[data-opp="${opp.id}"]`);
     if (!card) return;
-    card.querySelector('[data-pct]').textContent = `${opp.progress}%`;
-    card.querySelector('[data-bar]').style.width = `${opp.progress}%`;
+    card.querySelector('[data-pct]').textContent = `${pct(opp.progress)}%`;
+    card.querySelector('[data-bar]').style.width = `${pct(opp.progress)}%`;
     const stunned = opp.stunnedUntil && opp.stunnedUntil > Date.now();
     card.classList.toggle('opp-stunned', Boolean(stunned));
     const teamChip = opp.team === 'red' ? '<span class="chip !text-[8px] !px-1 bg-rose-200">MERAH</span>'
@@ -541,7 +546,7 @@ function startBotSimulation() {
           p._botElapsed += dt;
           if (Math.random() < 0.004) p._botPauseUntil = now + 500 + Math.random() * 700;
         }
-        p.progress = Math.min(100, (p._botElapsed / p._botTarget) * 100);
+        p.progress = Math.min(100, Math.round((p._botElapsed / p._botTarget) * 100));
       }
       if (!stunned && now >= p._botNextAttack && now >= botAttackCooldownUntil && now >= playerImmuneUntil
           && (!myTeam || p.team !== myTeam)) {

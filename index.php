@@ -28,6 +28,7 @@ tailwind.config = {
 <link rel="stylesheet" href="<?= asset('css/egg-animations.css') ?>">
 <link rel="stylesheet" href="<?= asset('css/game-vfx.css') ?>">
 <link rel="stylesheet" href="<?= asset('css/arena-layout.css') ?>">
+<link rel="stylesheet" href="<?= asset('css/lobby-social.css') ?>">
 <script>window.BATTLEEGG_BUILD = <?= json_encode($build) ?>;window.BATTLEEGG_DATA_VERSION = <?= (int) BATTLEEGG_DATA_VERSION ?>;</script>
 <script type="importmap"><?= battleegg_import_map_json() ?></script>
 <script src="<?= asset('js/credentials.js') ?>"></script>
@@ -137,6 +138,27 @@ tailwind.config = {
       <button id="btn-claim-coins" class="cutout-btn px-3 py-2 bg-emerald-300 text-xs hidden">🎁 Klaim Bantuan (+100 Koin)</button>
     </div>
 
+    <!-- Social lobby: online + list minimize + chat -->
+    <div id="lobby-social" class="cutout-card mt-4">
+      <div class="ls-head">
+        <span class="ls-dot off"></span>
+        <span class="ls-title">Lobby</span>
+        <span class="ls-count"><span id="online-count">—</span> online</span>
+        <button id="btn-social-toggle" class="ls-toggle" aria-label="Minimize lobby">▾</button>
+      </div>
+      <div class="ls-body">
+        <div id="online-list" class="ls-online"></div>
+        <div class="ls-chat">
+          <div id="chat-log" class="ls-chat-log"></div>
+          <form id="chat-form" class="ls-form">
+            <input id="chat-input" class="ls-input" maxlength="120" placeholder="Tulis pesan ke lobby…" autocomplete="off">
+            <button type="submit" class="ls-send">Kirim</button>
+          </form>
+        </div>
+        <div class="ls-hint">Chat sopan ya 🙂 Pesan terlihat oleh semua pemain di lobby.</div>
+      </div>
+    </div>
+
     <h2 class="font-display font-semibold text-xl mt-6 mb-2">🎮 Pilih Arena Pertandingan</h2>
     <div class="flex gap-2 mb-3 flex-wrap">
       <button class="mode-toggle-btn bg-amber-300 text-sm" data-mode="ffa">FFA (2-5)</button>
@@ -170,7 +192,8 @@ tailwind.config = {
       </button>
     </div>
 
-    <h3 class="font-display font-semibold text-lg mt-5 mb-2">Pilih Meja Taruhan & Kesulitan Bot</h3>
+    <h3 class="font-display font-semibold text-lg mt-5 mb-1">Stake Meja</h3>
+    <p class="text-[11px] font-bold text-slate-500 mb-2">Stake dipilih host saat START / Buat Room. Pemain yang gabung mengikuti stake meja tersebut.</p>
     <div class="grid grid-cols-3 gap-3">
       <button class="bet-tier-btn ring-4 ring-amber-400" data-tier="easy">
         <div class="text-2xl">🌱</div><div class="font-display font-semibold">50 Koin</div>
@@ -186,8 +209,10 @@ tailwind.config = {
       </button>
     </div>
 
-    <button id="btn-quick-play" class="cutout-btn w-full py-4 mt-4 bg-emerald-400 text-white text-lg">🤖 Solo Bot Practice — Mulai Balapan!</button>
+    <button id="btn-start-match" class="cutout-btn w-full py-4 mt-4 bg-emerald-400 text-white text-lg">▶ START — Cari Lawan</button>
+    <p class="text-[10px] font-bold text-slate-500 mt-1 text-center">START mencarikan pemain random semode & sestake. Bila kurang, bot mengisi meja otomatis.</p>
     <div class="flex gap-2 mt-3 flex-wrap">
+      <button id="btn-quick-play" class="cutout-btn px-4 py-2.5 bg-white text-sm">🤖 Latihan Bot</button>
       <button id="btn-create-room" class="cutout-btn px-4 py-2.5 bg-sky-400 text-white text-sm">➕ Buat Room</button>
       <input id="input-room-code" maxlength="4" placeholder="KODE" class="w-24 px-3 py-2 border-3 border-slate-800 rounded-xl font-display font-semibold text-center uppercase tracking-widest bg-white focus:outline-none focus:ring-4 focus:ring-amber-300">
       <button id="btn-join-room" class="cutout-btn px-4 py-2.5 bg-white text-sm">Gabung</button>
@@ -197,12 +222,15 @@ tailwind.config = {
       <div class="flex items-center gap-2 flex-wrap">
         <span class="font-display font-semibold text-lg">Ruang Tunggu</span>
         <span id="waiting-room-code" class="chip bg-amber-300 text-base tracking-widest">-----</span>
+        <span id="waiting-stake" class="chip">🪙 Meja 50</span>
+        <span id="match-countdown" class="chip hidden">⏳ Mulai dalam 8s</span>
         <button id="btn-copy-invite" class="cutout-btn px-3 py-1.5 bg-white text-xs ml-auto">🔗 Salin Link</button>
       </div>
       <div id="waiting-players-list" class="mt-3 space-y-2"></div>
       <div class="flex gap-2 mt-3 flex-wrap">
         <button id="btn-toggle-ready" class="cutout-btn px-4 py-2 bg-emerald-300 text-sm">✓ Siap</button>
         <button id="btn-start-room" class="cutout-btn px-4 py-2 bg-amber-400 text-sm hidden">Start Game!</button>
+        <button id="btn-fill-bots" class="cutout-btn px-4 py-2 bg-purple-300 text-sm hidden">🤖 Isi Bot & Mulai</button>
         <button id="btn-leave-room" class="cutout-btn px-4 py-2 bg-rose-300 text-sm ml-auto">Batal</button>
       </div>
     </div>

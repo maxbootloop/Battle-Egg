@@ -1,7 +1,7 @@
+// js/games/table.js
 // ============================================================================
 // BattleEgg Portal - CasinoTable: meja kasino gaya Higgs Domino
-// Semua pemain terlihat duduk di meja + emot, quick chat, gift/skill efek,
-// bot sosial yang hidup, dan sinkronisasi realtime.
+// Scale-to-fit letterbox + kursi bebas tumpang tindih + progres dibulatkan.
 // ============================================================================
 import { EGG_SKINS } from '../config.js';
 import { getEggSVG } from '../assets/eggs.js';
@@ -24,6 +24,7 @@ export const GIFTS = [
 ];
 const BOT_EMOTES = ['cool', 'laugh', 'thumb', 'shock', 'party'];
 const GIFT_CD = 6000;
+const DESIGN_W = 360, DESIGN_H = 470;
 
 function ensureTableStyles() {
   if (document.querySelector('link[data-table-css]')) return;
@@ -34,10 +35,12 @@ function ensureTableStyles() {
 
 function opponentSlots(n) {
   if (n <= 1) return [{ x: 50, y: 20 }];
-  if (n === 2) return [{ x: 21, y: 32 }, { x: 79, y: 32 }];
-  if (n === 3) return [{ x: 14, y: 52 }, { x: 50, y: 18 }, { x: 86, y: 52 }];
-  return [{ x: 13, y: 55 }, { x: 32, y: 20 }, { x: 68, y: 20 }, { x: 87, y: 55 }];
+  if (n === 2) return [{ x: 22, y: 22 }, { x: 78, y: 22 }];
+  if (n === 3) return [{ x: 12, y: 22 }, { x: 50, y: 12 }, { x: 88, y: 22 }];
+  return [{ x: 12, y: 22 }, { x: 32, y: 12 }, { x: 68, y: 12 }, { x: 88, y: 22 }];
 }
+
+const pct = (v) => Math.round(Number(v) || 0);
 
 export class CasinoTable {
   constructor(container, { players = [], meId, isBotMatch = false, mode = 'ffa', cardBack = 'classic', miniCards = 2, onEmote, onGift }) {
@@ -63,7 +66,18 @@ export class CasinoTable {
     this.buildScene();
     this.buildSeats();
     this.bindSocial();
+    this.fit();
+    this._ro = new ResizeObserver(() => this.fit());
+    this._ro.observe(container);
     if (isBotMatch) this.startBotSocial();
+  }
+
+  fit() {
+    if (this.destroyed || !this.sceneEl) return;
+    const r = this.container.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const s = Math.min(r.width / DESIGN_W, r.height / DESIGN_H, 1.3);
+    this.sceneEl.style.transform = `scale(${s})`;
   }
 
   later(fn, ms) {
@@ -74,6 +88,7 @@ export class CasinoTable {
 
   buildScene() {
     this.container.innerHTML = `
+      <div class="ct-fit">
       <div class="ct-scene">
         <div class="ct-top" data-top></div>
         <div class="ct-tablewrap">
@@ -100,8 +115,14 @@ export class CasinoTable {
           </div>
           <div class="ct-actions" data-actions></div>
         </div>
+      </div>
       </div>`;
+    this.fitEl = this.container.querySelector('.ct-fit');
     this.sceneEl = this.container.querySelector('.ct-scene');
+    this.sceneEl.style.width = `${DESIGN_W}px`;
+    this.sceneEl.style.height = `${DESIGN_H}px`;
+    this.sceneEl.style.flex = 'none';
+    this.sceneEl.style.transformOrigin = 'center center';
     this.topEl = this.container.querySelector('[data-top]');
     this.statusEl = this.container.querySelector('[data-status]');
     this.centerEl = this.container.querySelector('[data-center]');
@@ -110,6 +131,9 @@ export class CasinoTable {
     this.panelEl = this.container.querySelector('[data-panel]');
     this.actionsEl = this.container.querySelector('[data-actions]');
     this.targetEl = this.container.querySelector('[data-target]');
+    const centerWrap = this.container.querySelector('.ct-center');
+    centerWrap.style.top = '56%';
+    centerWrap.style.width = '74%';
   }
 
   opponents() { return this.players.filter((p) => p.id !== this.meId).slice(0, 4); }
@@ -125,16 +149,16 @@ export class CasinoTable {
       const mini = mine ? '' : `<div class="ct-mini">${Array.from({ length: this.miniCards }, () => `<div>${getCardBackSVG(this.cardBack)}</div>`).join('')}</div>`;
       return `<div class="ct-seat ${mine ? 'ct-mine' : ''} ${teamCls}" data-seat="${p.id}" style="left:${pos.x}%;top:${pos.y}%">
         <div class="ct-bubble-slot"></div>
-        <div class="ct-avatar-ring"><div class="ct-avatar">${getEggSVG(stage, skin.shell, skin.accent)}</div><span class="ct-pct" data-pct>${p.progress || 0}%</span></div>
+        <div class="ct-avatar-ring"><div class="ct-avatar">${getEggSVG(stage, skin.shell, skin.accent)}</div><span class="ct-pct" data-pct>${pct(p.progress)}%</span></div>
         <div class="ct-name">${mine ? '⭐ ' : ''}${p.username}</div>
         <div class="ct-coins">🪙 ${(p.coins ?? 250).toLocaleString('id-ID')}</div>
-        <div class="ct-pbar"><i data-bar style="width:${p.progress || 0}%"></i></div>
+        <div class="ct-pbar"><i data-bar style="width:${pct(p.progress)}%"></i></div>
         ${mini}
       </div>`;
     };
     this.seatsEl.innerHTML =
       opps.map((p, i) => seatHTML(p, slots[i], false)).join('') +
-      (me ? seatHTML(me, { x: 50, y: 87 }, true) : '');
+      (me ? seatHTML(me, { x: 50, y: 86 }, true) : '');
     this.seatsEl.querySelectorAll('.ct-seat').forEach((el) => {
       el.addEventListener('click', () => {
         const id = el.dataset.seat;
@@ -154,8 +178,8 @@ export class CasinoTable {
     for (const p of players) {
       const el = this.seatEl(p.id);
       if (!el) continue;
-      el.querySelector('[data-pct]').textContent = `${p.progress || 0}%`;
-      el.querySelector('[data-bar]').style.width = `${p.progress || 0}%`;
+      el.querySelector('[data-pct]').textContent = `${pct(p.progress)}%`;
+      el.querySelector('[data-bar]').style.width = `${pct(p.progress)}%`;
       const prev = this._lastProgress[p.id] ?? 0;
       if (p.isBot && this.isBotMatch) {
         if (prev < 50 && p.progress >= 50) this.showEmote(p.id, 'cool');
@@ -195,7 +219,6 @@ export class CasinoTable {
   setCenter(html) { this.centerEl.innerHTML = html; }
   setControls(html) { this.actionsEl.innerHTML = html; }
 
-  /* ---------------- Emotes & phrases ---------------- */
   showEmote(playerId, emoteId, phrase = null) {
     const seat = this.seatEl(playerId);
     if (!seat) return;
@@ -233,7 +256,6 @@ export class CasinoTable {
     this.later(() => f.remove(), 950);
   }
 
-  /* ---------------- Gifts / skill efek ---------------- */
   fireMyGift(giftId) {
     const now = Date.now();
     if ((this._cd[giftId] || 0) > now) { play('error'); return; }
@@ -340,7 +362,6 @@ export class CasinoTable {
     else if (payload.type === 'gift') this.sendGift(payload.fromId, payload.toId, payload.gift);
   }
 
-  /* ---------------- Panels ---------------- */
   bindSocial() {
     this.container.querySelector('[data-ct="emote"]').addEventListener('click', () => { play('tap'); this.openPanel('emote'); });
     this.container.querySelector('[data-ct="gift"]').addEventListener('click', () => { play('tap'); this.openPanel('gift'); });
@@ -392,7 +413,6 @@ export class CasinoTable {
     this.panelEl.querySelectorAll('[data-gift]').forEach((b) => b.addEventListener('click', () => this.fireMyGift(b.dataset.gift)));
   }
 
-  /* ---------------- Bot sosial ---------------- */
   startBotSocial() {
     const bots = this.opponents().filter((o) => o.isBot);
     if (!bots.length) return;
@@ -416,6 +436,7 @@ export class CasinoTable {
 
   destroy() {
     this.destroyed = true;
+    this._ro?.disconnect();
     clearInterval(this._ambient);
     clearInterval(this._giftLoop);
     clearInterval(this._panelTick);
