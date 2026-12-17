@@ -1,8 +1,8 @@
 // js/auth.js
 // ============================================================================
-// BattleEgg Portal - Auth Telegram-first. FASE 3a: saldo dimiliki server.
-// updateProfileStats hanya menulis kolom kosmetik/username; saldo dibaca ulang
-// dari server via refreshProfile, atau di-set lokal oleh adapter economy.
+// BattleEgg Portal - Auth Telegram-first. FASE 3a + fix profile bootstrap.
+// Pembuatan profil kini lewat RPC ensure_my_profile (security definer) sebagai
+// jalur utama, dengan fallback insert langsung; saldo tetap milik server.
 // ============================================================================
 import * as CFG from './config.js';
 import { isTelegram, getTelegramUser, initTelegram } from './telegram.js';
@@ -65,7 +65,7 @@ export function describeError(err) {
     return { title: 'Terlalu banyak percobaan', detail: raw, advice: 'Tunggu ±1 menit lalu Coba Lagi.' };
   }
   if (low.includes('relation') && low.includes('does not exist')) {
-    return { title: 'Tabel belum dibuat', detail: raw, advice: 'Jalankan supabase/repair_profiles_rooms.sql lalu economy_authority.sql di SQL Editor.' };
+    return { title: 'Tabel/fungsi belum dibuat', detail: raw, advice: 'Jalankan supabase/repair_profiles_rooms.sql, economy_authority.sql, dan fix_profile_bootstrap.sql di SQL Editor.' };
   }
   if (code === '23503' || low.includes('foreign key') || low.includes('rooms_host_id_fkey')) {
     return { title: 'Profil belum terdaftar di server', detail: raw, advice: 'Jalankan supabase/repair_profiles_rooms.sql di SQL Editor (sekali), lalu masuk ulang.' };
@@ -131,7 +131,14 @@ function identitySeed(user, extra = {}) {
     telegram_id: extra.telegram_id ?? null,
   };
 }
+
 async function insertProfileVerified(sb, seed) {
+  // Jalur utama: RPC security definer (bypass RLS + column-grant).
+  try {
+    const { data, error } = await sb.rpc('ensure_my_profile');
+    if (!error && data && data.id) return data;
+  } catch { /* fallthrough ke insert langsung */ }
+
   const { error: insErr } = await sb.from('profiles').insert(seed);
   if (insErr && insErr.code !== '23505') {
     const d = describeError(insErr);
@@ -140,12 +147,13 @@ async function insertProfileVerified(sb, seed) {
   }
   const { data: verified, error: verErr } = await sb.from('profiles').select('*').eq('id', seed.id).maybeSingle();
   if (verErr || !verified) {
-    const advice = 'Baris profil tidak terbentuk. Jalankan supabase/repair_profiles_rooms.sql di SQL Editor.';
+    const advice = 'Baris profil tidak terbentuk. Jalankan supabase/fix_profile_bootstrap.sql di SQL Editor.';
     setServerState('error', 'Profil tidak terbentuk', advice, 'Profil belum siap');
     throw new ServerError('Profil tidak terbentuk', advice, 'Profil belum siap');
   }
   return verified;
 }
+
 async function ensureServerProfile(user, extra = {}) {
   const sb = requireClient();
   let { data: profile, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
@@ -180,6 +188,10 @@ export async function ensureProfileRow(profile = currentProfile) {
   const { data: existing, error: selErr } = await sb.from('profiles').select('id').eq('id', profile.id).maybeSingle();
   if (selErr) return false;
   if (existing?.id) return true;
+  try {
+    const { data, error } = await sb.rpc('ensure_my_profile');
+    if (!error && data && data.id) return true;
+  } catch { /* noop */ }
   const { error: insErr } = await sb.from('profiles').insert({
     id: profile.id, username: profile.username || 'Player',
     auth_provider: profile.auth_provider || 'guest', telegram_id: profile.telegram_id ?? null,
