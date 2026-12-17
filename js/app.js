@@ -1,3 +1,4 @@
+// js/app.js
 // ============================================================================
 // BattleEgg Portal - Application Controller (Telegram Mini App utama)
 // ============================================================================
@@ -13,6 +14,7 @@ import { initLobby, broadcastArenaEvent, leaveRoom } from './lobby.js';
 import { processMatchCompletion } from './progression.js';
 import { initServerStatus, refreshServerChips, notify, openServerPanel } from './server-status.js';
 import { initTelegram, haptic, setBackButton, setClosingConfirmation } from './telegram.js';
+import { BOT_PACING, PLAYER_STUN_IMMUNITY_MS, PROGRESS_BROADCAST_MS, FX } from './tuning.js';
 import { BattleBalloonGame } from './games/balloon.js';
 import { BattleMoleGame } from './games/mole.js';
 import { BattleFrogGame } from './games/frog.js';
@@ -48,6 +50,9 @@ let matchClockTimer = null;
 let remainingSeconds = 180;
 let matchStartTime = 0;
 let fitRaf = null;
+let lastProgressBroadcast = 0;
+let botAttackCooldownUntil = 0;
+let playerImmuneUntil = 0;
 
 const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 
@@ -62,7 +67,7 @@ function setAuthState(state, info = {}) {
   }
 }
 
-/* ---------- Arena satu layar: tinggi dari viewport Telegram ---------- */
+/* ---------- Arena satu layar ---------- */
 function fitArena() {
   if (!viewArena || viewArena.classList.contains('hidden')) return;
   const tg = window.Telegram?.WebApp;
@@ -80,7 +85,7 @@ try {
   window.Telegram?.WebApp?.onEvent?.('fullscreenChanged', scheduleFit);
 } catch { /* noop */ }
 
-/* ---------- Suara global: satu sakelar untuk semua ---------- */
+/* ---------- Suara global ---------- */
 function syncSoundButtons() {
   const muted = Boolean(window.BattleEggAudio?.isMuted());
   document.querySelectorAll('.btn-sound').forEach((b) => {
@@ -104,7 +109,6 @@ function bindSoundButtons() {
   syncSoundButtons();
 }
 
-/* ---------- Gating room saat latihan offline ---------- */
 function applyOfflineGating() {
   const off = isOfflinePractice();
   ['btn-create-room', 'btn-join-room', 'input-room-code'].forEach((id) => {
@@ -296,11 +300,24 @@ function refreshLobbyProfile() {
 // ============================================================================
 // ARENA
 // ============================================================================
+function broadcastProgress(pct, force = false) {
+  const profile = getCurrentProfile();
+  if (!profile || !currentMatch) return;
+  const now = Date.now();
+  if (!force && now - lastProgressBroadcast < PROGRESS_BROADCAST_MS) return;
+  lastProgressBroadcast = now;
+  const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team || null;
+  broadcastArenaEvent('progress_update', { userId: profile.id, progress: pct, team: myTeam });
+}
+
 function startMatch(matchConfig) {
   stopMatchTimers();
   currentMatch = { ...matchConfig, finished: false };
   remainingSeconds = 180;
   matchStartTime = Date.now();
+  lastProgressBroadcast = 0;
+  botAttackCooldownUntil = 0;
+  playerImmuneUntil = 0;
   showView('arena');
   setClosingConfirmation(true);
 
@@ -318,7 +335,6 @@ function startMatch(matchConfig) {
   scheduleFit();
 
   const profile = getCurrentProfile();
-  const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team || null;
   const boardEl = document.getElementById('arena-board-container');
   let lastPct = 0;
 
@@ -328,6 +344,7 @@ function startMatch(matchConfig) {
     players: currentMatch.players,
     meId: profile.id,
     isBotMatch: Boolean(matchConfig.isBotMatch),
+    isRace: !matchConfig.isBotMatch,
     mode: matchConfig.mode,
     betAmount: matchConfig.betAmount || 50,
     onProgress: (pct) => {
@@ -335,7 +352,7 @@ function startMatch(matchConfig) {
       else if (pct < lastPct) haptic('warning');
       lastPct = pct;
       updatePlayerProgress(profile.id, pct);
-      broadcastArenaEvent('progress_update', { userId: profile.id, progress: pct, team: myTeam });
+      broadcastProgress(pct);
     },
     onCombo: (count, target) => setText('arena-combo-badge', `Combo: ${count}/${target}`),
     onComboAttack: () => { haptic('heavy'); triggerOutgoingSabotage(); },
@@ -455,13 +472,10 @@ function renderOpponentsStrip() {
   activeGameInstance?.syncPlayers?.(currentMatch.players);
 }
 
-const FX_LABEL = { freeze: '❄️ BEKU', smoke: '💨 ASAP', shuffle: '🌀 ACAK' };
-const FX_STUN = { freeze: 2000, smoke: 1400, shuffle: 900 };
-
 function triggerOutgoingSabotage() {
   const profile = getCurrentProfile();
   if (!profile || !currentMatch || currentMatch.finished) return;
-  const attackType = FX_LABEL[profile.equipped_attack_fx] ? profile.equipped_attack_fx : 'freeze';
+  const attackType = FX[profile.equipped_attack_fx] ? profile.equipped_attack_fx : 'freeze';
   const myTeam = currentMatch.players.find((p) => p.id === profile.id)?.team;
   const opponents = currentMatch.players.filter((p) => p.id !== profile.id && (!myTeam || p.team !== myTeam));
   if (!opponents.length) return;
@@ -471,9 +485,9 @@ function triggerOutgoingSabotage() {
   setText('arena-combo-badge', `⚡ SERANG ${target.username}!`);
   broadcastArenaEvent('player_attack', { fromId: profile.id, fromName: profile.username, targetId: target.id, attackType });
   if (currentMatch.isBotMatch && target.isBot) {
-    target.stunnedUntil = Date.now() + (FX_STUN[attackType] || 1500);
-    if (attackType === 'shuffle') target.progress = Math.max(0, target.progress - 4);
-    notify(`⚡ ${FX_LABEL[attackType]}! ${target.username} terhambat!`, 'gold');
+    target.stunnedUntil = Date.now() + FX[attackType].lockMs;
+    if (FX[attackType].progressDelta) target.progress = Math.max(0, target.progress + FX[attackType].progressDelta);
+    notify(`⚡ ${FX[attackType].label}! ${target.username} terhambat!`, 'gold');
     renderRaceTrack();
     renderOpponentsStrip();
   }
@@ -484,6 +498,8 @@ function applyIncomingSabotage(attackType, fromId) {
   if (!mainCard || !currentMatch || currentMatch.finished) return;
   haptic('heavy');
   activeGameInstance?.notifyAttack?.(fromId);
+  const delta = FX[attackType]?.progressDelta || 0;
+  if (delta) activeGameInstance?.applySabotageDelta?.(delta);
   triggerAttackVFX(mainCard, attackType, {
     sourceElement: fromId ? document.getElementById(`opp-card-${fromId}`) : null,
     onShuffle: () => activeGameInstance?.shuffleBoard?.(),
@@ -500,24 +516,46 @@ function handleRealtimeEvent(event, payload) {
 }
 
 function startBotSimulation() {
-  const profile = getCurrentProfile();
-  const tier = BET_TIERS[currentMatch.botDifficulty || 'easy'] || BET_TIERS.easy;
+  const tier = BOT_PACING[currentMatch.botDifficulty || 'easy'] || BOT_PACING.easy;
+  const now0 = Date.now();
+  for (const p of currentMatch.players) {
+    if (!p.isBot) continue;
+    p._botTarget = tier.finishSec * 1000 * (1 + (Math.random() * 2 - 1) * tier.variance);
+    p._botElapsed = 0;
+    p._botPauseUntil = 0;
+    p._botNextAttack = now0 + 4000 + Math.random() * 4000;
+  }
+  let lastTick = now0;
   botTimer = setInterval(() => {
     if (!currentMatch || currentMatch.finished) return;
+    const now = Date.now();
+    const dt = now - lastTick;
+    lastTick = now;
+    const profile = getCurrentProfile();
     const myTeam = currentMatch.players.find((r) => r.id === profile.id)?.team;
     for (const p of currentMatch.players) {
       if (!p.isBot) continue;
-      if (p.stunnedUntil && p.stunnedUntil > Date.now()) continue;
-      const step = tier.botMinStep + Math.floor(Math.random() * (tier.botMaxStep - tier.botMinStep + 1));
-      p.progress = Math.min(100, p.progress + step);
-      if (Math.random() < tier.botAttackChance && (!myTeam || p.team !== myTeam)) {
-        applyIncomingSabotage(['freeze', 'smoke', 'shuffle'][Math.floor(Math.random() * 3)], p.id);
+      const stunned = p.stunnedUntil && p.stunnedUntil > now;
+      if (!stunned) {
+        if (now >= (p._botPauseUntil || 0)) {
+          p._botElapsed += dt;
+          if (Math.random() < 0.004) p._botPauseUntil = now + 500 + Math.random() * 700;
+        }
+        p.progress = Math.min(100, (p._botElapsed / p._botTarget) * 100);
+      }
+      if (!stunned && now >= p._botNextAttack && now >= botAttackCooldownUntil && now >= playerImmuneUntil
+          && (!myTeam || p.team !== myTeam)) {
+        p._botNextAttack = now + tier.attackCooldownMs * (0.8 + Math.random() * 0.4);
+        botAttackCooldownUntil = now + tier.attackCooldownMs;
+        const type = ['freeze', 'smoke', 'shuffle'][Math.floor(Math.random() * 3)];
+        playerImmuneUntil = now + FX[type].lockMs + PLAYER_STUN_IMMUNITY_MS;
+        applyIncomingSabotage(type, p.id);
       }
       if (p.progress >= 100) { finishMatch(p.id); return; }
     }
     renderRaceTrack();
     renderOpponentsStrip();
-  }, tier.botIntervalMs);
+  }, 250);
 }
 
 async function finishMatch(winnerId) {
@@ -532,6 +570,8 @@ async function finishMatch(winnerId) {
   haptic(iWin ? 'success' : 'error');
   document.getElementById('arena-main-card')?.classList.add('board-locked');
   const durationSeconds = Math.max(1, Math.round((Date.now() - matchStartTime) / 1000));
+  const me = currentMatch.players.find((p) => p.id === profile.id);
+  if (me) broadcastProgress(me.progress, true);
   if (winnerId === profile.id && !currentMatch.isBotMatch) broadcastArenaEvent('match_win', { winnerId });
   await processMatchCompletion({
     matchConfig: currentMatch,

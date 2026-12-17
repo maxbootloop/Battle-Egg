@@ -1,12 +1,16 @@
+// js/games/blackjack.js
 // ============================================================================
-// BattleEgg Portal - Blackjack di Meja Kasino (CasinoTable / Higgs-Domino style)
-// Mekanik tetap: Win +15%, Blackjack 21 +25%, Push +5%, 3 Win Streak = Attack
+// BattleEgg Portal - Speed Blackjack di Meja Kasino (CasinoTable)
+// Bandar sungguhan: hole card tertutup, draw sampai >=17 setelah STAND.
+// Win +18% | Blackjack 21 +30% | Push +6% | 3 Win Streak = Attack
 // ============================================================================
 import { getCardFrontSVG, getCardBackSVG } from '../assets/cards.js';
 import { getEggSVG } from '../assets/eggs.js';
 import { play } from '../assets/sound.js';
 import { CasinoTable } from './table.js';
+import { GAME_TUNING } from '../tuning.js';
 
+const T = GAME_TUNING.blackjack;
 const SUITS = ['hearts', 'diamonds', 'spades', 'clubs'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
@@ -44,11 +48,13 @@ export class BattleBlackjackGame {
     this.onComboAttack = onComboAttack;
     this.onWin = onWin;
     this.meId = opts.meId;
+    this.betAmount = opts.betAmount || 50;
     this.progress = 0;
     this.winStreak = 0;
+    this.deck = [];
     this.playerHand = [];
-    this.dealerScore = 17;
-    this.dealerCard = null;
+    this.dealerHand = [];
+    this.dealerRevealed = false;
     this.roundLocked = false;
     this.statusText = 'Pilih HIT atau STAND!';
     this.destroyed = false;
@@ -66,8 +72,24 @@ export class BattleBlackjackGame {
   syncPlayers(players) { this.table.syncPlayers(players); }
   handleTableEvent(payload) { this.table.handleRemote(payload); }
   notifyAttack(fromId) { this.table.notifyAttack(fromId); }
+  applySabotageDelta(d) {
+    if (this.destroyed || this.roundLocked) return;
+    this.progress = Math.max(0, Math.min(100, this.progress + d));
+    this.onProgress?.(this.progress);
+    this.table.floatText(this.meId, `${d}%`, 'bad');
+  }
+  buildDeck() {
+    const deck = [];
+    for (const suit of SUITS) for (const rank of RANKS) deck.push({ suit, rank });
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(this.rng() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
   drawCard() {
-    return { suit: SUITS[Math.floor(this.rng() * SUITS.length)], rank: RANKS[Math.floor(this.rng() * RANKS.length)] };
+    if (!this.deck.length) this.deck = this.buildDeck();
+    return this.deck.pop();
   }
   shuffleBoard() {
     if (this.destroyed || this.roundLocked) return;
@@ -78,12 +100,13 @@ export class BattleBlackjackGame {
   startRound() {
     if (this.destroyed) return;
     this.roundLocked = false;
-    this.dealerScore = 17 + Math.floor(this.rng() * 4);
-    this.dealerCard = this.drawCard();
+    this.dealerRevealed = false;
+    this.deck = this.buildDeck();
+    this.dealerHand = [this.drawCard(), this.drawCard()];
     this.playerHand = [this.drawCard(), this.drawCard()];
     play('card');
     if (calcHandValue(this.playerHand) === 21) { this.resolveRound('blackjack'); return; }
-    this.statusText = `Kalahkan Bandar (${this.dealerScore})!`;
+    this.statusText = 'Kalahkan Bandar! Pilih HIT atau STAND.';
     this.renderAll(true);
   }
   hit() {
@@ -97,17 +120,21 @@ export class BattleBlackjackGame {
   }
   stand() {
     if (this.destroyed || this.roundLocked) return;
+    this.dealerRevealed = true;
+    while (calcHandValue(this.dealerHand) < 17) this.dealerHand.push(this.drawCard());
     const val = calcHandValue(this.playerHand);
-    if (val > this.dealerScore) this.resolveRound('win');
-    else if (val === this.dealerScore) this.resolveRound('push');
+    const dVal = calcHandValue(this.dealerHand);
+    if (dVal > 21 || val > dVal) this.resolveRound('win');
+    else if (val === dVal) this.resolveRound('push');
     else this.resolveRound('lose');
   }
   resolveRound(outcome) {
     this.roundLocked = true;
+    this.dealerRevealed = true;
     let gain = 0;
-    if (outcome === 'blackjack') { gain = 25; this.winStreak += 1; this.statusText = '🌟 BLACKJACK 21! (+25%)'; }
-    else if (outcome === 'win') { gain = 15; this.winStreak += 1; this.statusText = '🎉 MENANG RONDE! (+15%)'; }
-    else if (outcome === 'push') { gain = 5; this.statusText = '🤝 SERI / PUSH! (+5%)'; }
+    if (outcome === 'blackjack') { gain = T.blackjack; this.winStreak += 1; this.statusText = `🌟 BLACKJACK 21! (+${T.blackjack}%)`; }
+    else if (outcome === 'win') { gain = T.win; this.winStreak += 1; this.statusText = `🎉 MENANG RONDE! (+${T.win}%)`; }
+    else if (outcome === 'push') { gain = T.push; this.statusText = `🤝 SERI / PUSH! (+${T.push}%)`; }
     else if (outcome === 'bust') { this.winStreak = 0; this.statusText = '💥 BUST (>21)! (+0%)'; }
     else { this.winStreak = 0; this.statusText = '😅 KALAH DARI BANDAR! (+0%)'; }
     if (gain > 0) { play('coin'); this.table.floatText(this.meId, `+${gain}%`, 'good'); }
@@ -125,16 +152,16 @@ export class BattleBlackjackGame {
     this._nextT = setTimeout(() => this.startRound(), 950);
   }
   renderAll(dealAnim = false, onlyIdx = null) {
-    if (this.destroyed) return;
     const pVal = calcHandValue(this.playerHand);
+    const dVal = calcHandValue(this.dealerHand);
+    const dealerCards = this.dealerRevealed
+      ? this.dealerHand.map((c) => `<div>${getCardFrontSVG(c.suit, c.rank)}</div>`).join('')
+      : `<div>${getCardFrontSVG(this.dealerHand[0].suit, this.dealerHand[0].rank)}</div><div>${getCardBackSVG(this.cardBack)}</div>`;
     this.table.setTop(`
       <div class="ct-dealer-av"><div>${getEggSVG(5, '#FFFDF7', '#B7791F')}</div></div>
       <div><div class="ct-top-label">🎩 Bandar</div><div style="font:800 11px 'Nunito'">BattleEgg Casino</div></div>
-      <span class="ct-score-badge">${this.dealerScore}</span>
-      <div class="ct-top-cards">
-        <div>${getCardBackSVG(this.cardBack)}</div>
-        <div>${this.dealerCard ? getCardFrontSVG(this.dealerCard.suit, this.dealerCard.rank) : ''}</div>
-      </div>`);
+      <span class="ct-score-badge">${this.dealerRevealed ? dVal : '?'}</span>
+      <div class="ct-top-cards">${dealerCards}</div>`);
     this.table.setStatus(this.statusText);
     this.table.setCenter(`
       <div class="ct-hand">

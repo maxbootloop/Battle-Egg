@@ -1,11 +1,14 @@
+// js/games/poker.js
 // ============================================================================
 // BattleEgg Portal - Video Poker di Meja Kasino (CasinoTable / Higgs-Domino style)
-// Mekanik tetap: Hold & Draw (timer 8 dtk) | 2x Two Pair+ beruntun = Attack
+// Hold & Draw (timer 10 dtk) | 2x Two Pair+ beruntun = Attack
 // ============================================================================
 import { getCardFrontSVG, getCardBackSVG } from '../assets/cards.js';
 import { play } from '../assets/sound.js';
 import { CasinoTable } from './table.js';
+import { GAME_TUNING } from '../tuning.js';
 
+const T = GAME_TUNING.poker;
 const SUITS = ['hearts', 'diamonds', 'spades', 'clubs'];
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 
@@ -34,14 +37,14 @@ function evaluatePokerHand(hand) {
   const isSequential = rankVals.every((v, i) => i === 0 || v === rankVals[i - 1] + 1);
   const isWheel = rankVals.join(',') === '0,1,2,3,12';
   const isStraight = isSequential || isWheel;
-  if (isStraight && isFlush) return { name: 'Straight Flush!', gain: 40, strong: true };
-  if (freq[0] === 4) return { name: 'Four of a Kind!', gain: 40, strong: true };
-  if (freq[0] === 3 && freq[1] === 2) return { name: 'Full House!', gain: 40, strong: true };
-  if (isFlush) return { name: 'Flush!', gain: 40, strong: true };
-  if (isStraight) return { name: 'Straight!', gain: 40, strong: true };
-  if (freq[0] === 3) return { name: 'Three of a Kind!', gain: 25, strong: true };
-  if (freq[0] === 2 && freq[1] === 2) return { name: 'Two Pair!', gain: 15, strong: true };
-  if (freq[0] === 2) return { name: 'One Pair!', gain: 8, strong: false };
+  if (isStraight && isFlush) return { name: 'Straight Flush!', gain: T.gains.strong, strong: true };
+  if (freq[0] === 4) return { name: 'Four of a Kind!', gain: T.gains.strong, strong: true };
+  if (freq[0] === 3 && freq[1] === 2) return { name: 'Full House!', gain: T.gains.strong, strong: true };
+  if (isFlush) return { name: 'Flush!', gain: T.gains.strong, strong: true };
+  if (isStraight) return { name: 'Straight!', gain: T.gains.strong, strong: true };
+  if (freq[0] === 3) return { name: 'Three of a Kind!', gain: T.gains.trips, strong: true };
+  if (freq[0] === 2 && freq[1] === 2) return { name: 'Two Pair!', gain: T.gains.twoPair, strong: true };
+  if (freq[0] === 2) return { name: 'One Pair!', gain: T.gains.onePair, strong: false };
   return { name: 'High Card', gain: 0, strong: false };
 }
 
@@ -62,7 +65,7 @@ export class BattlePokerGame {
     this.hand = [];
     this.held = [false, false, false, false, false];
     this.roundLocked = false;
-    this.roundSeconds = 8;
+    this.roundSeconds = T.roundSeconds;
     this.statusText = 'Tap kartu untuk HOLD, lalu tekan DRAW!';
     this.destroyed = false;
     this._nextT = null;
@@ -81,6 +84,12 @@ export class BattlePokerGame {
   syncPlayers(players) { this.table.syncPlayers(players); }
   handleTableEvent(payload) { this.table.handleRemote(payload); }
   notifyAttack(fromId) { this.table.notifyAttack(fromId); }
+  applySabotageDelta(d) {
+    if (this.destroyed || this.roundLocked) return;
+    this.progress = Math.max(0, Math.min(100, this.progress + d));
+    this.onProgress?.(this.progress);
+    this.table.floatText(this.meId, `${d}%`, 'bad');
+  }
   buildShuffledDeck() {
     const deck = [];
     for (const suit of SUITS) for (const rank of RANKS) deck.push({ suit, rank });
@@ -103,7 +112,7 @@ export class BattlePokerGame {
     if (this.destroyed) return;
     clearInterval(this.roundTimer);
     this.roundLocked = false;
-    this.roundSeconds = 8;
+    this.roundSeconds = T.roundSeconds;
     this.held = [false, false, false, false, false];
     this.deck = this.buildShuffledDeck();
     this.hand = this.deck.splice(0, 5);

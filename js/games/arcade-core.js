@@ -1,5 +1,7 @@
+// js/games/arcade-core.js
 // ============================================================================
 // BattleEgg Portal - Shared pseudo-3D arcade engine (single rAF, HUD, FX, SFX)
+// RNG gameplay terpisah dari RNG partikel; difficulty & restart terkunci saat race.
 // ============================================================================
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -18,7 +20,7 @@ export function mulberry32(seedInput) {
 }
 export function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
-  const r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
+  const r = clamp((n >> 16) + amt, 0, 255), g = clamp((n >> 8) + amt, 0, 255), b = clamp(n & 255 + amt, 0, 255);
   return `rgb(${r},${g},${b})`;
 }
 export function ensureArcadeStyles() {
@@ -55,7 +57,8 @@ export class ArcadeSfx {
     const src = c.createBufferSource(); src.buffer = buf;
     const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
     const g = c.createGain(), now = c.currentTime + t;
-    g.gain.setValueAtTime(v, now); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+    g.gain.setValueAtTime(v, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + d);
     src.connect(f).connect(g).connect(c.destination); src.start(now); src.stop(now + d);
   }
   pop() { this.tone(640, 0.07, 'square', 0.13, 340); this.noise(0.05, 0.06, 1600); }
@@ -73,6 +76,8 @@ export class BaseArcade {
     this.container = container;
     this.meta = meta;
     this.rng = mulberry32(opts.seed ?? Date.now());
+    this.fxRng = mulberry32((opts.seed ?? Date.now()) ^ 0x9e3779b9);
+    this.isRace = Boolean(opts.isRace);
     this.onProgress = opts.onProgress; this.onCombo = opts.onCombo;
     this.onComboAttack = opts.onComboAttack; this.onWin = opts.onWin;
     this.comboTarget = meta.comboTarget;
@@ -98,14 +103,15 @@ export class BaseArcade {
   get diff() { return this.meta.diffs[this.diffIndex]; }
 
   buildDOM() {
+    const lock = this.isRace ? 'disabled title="Terkunci saat balapan"' : '';
     this.container.innerHTML = `
       <div class="ar-scene" style="--ar-accent:${this.meta.accent};--ar-glow:${this.meta.glow}">
         <div class="ar-hud">
           <span class="ar-title">${this.meta.title}</span>
           <span class="ar-chip">🎯 <b data-score>0%</b></span>
           <span class="ar-chip">⚡ <b data-combo>0/${this.comboTarget}</b></span>
-          <span class="ar-seg" data-seg>${this.meta.diffs.map((d, i) => `<button data-diff="${i}" class="${i === 1 ? 'on' : ''}">${d.label}</button>`).join('')}</span>
-          <button class="ar-round" data-restart title="Ulangi">↻</button>
+          <span class="ar-seg" data-seg>${this.meta.diffs.map((d, i) => `<button data-diff="${i}" class="${i === 1 ? 'on' : ''}" ${lock}>${d.label}</button>`).join('')}</span>
+          <button class="ar-round" data-restart title="${this.isRace ? 'Terkunci saat balapan' : 'Ulangi'}" ${lock}>↻</button>
           <button class="ar-round" data-mute title="Suara"></button>
         </div>
         <div class="ar-stage">
@@ -129,8 +135,9 @@ export class BaseArcade {
       localStorage.setItem(this.meta.soundKey, this.sfx.on ? 'on' : 'off');
       this.syncMute(); if (this.sfx.on) this.sfx.miss();
     });
-    this.container.querySelector('[data-restart]').addEventListener('click', () => this.restart());
+    this.container.querySelector('[data-restart]').addEventListener('click', () => { if (!this.isRace) this.restart(); });
     this.container.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => {
+      if (this.isRace) return;
       this.diffIndex = Number(b.dataset.diff);
       this.container.querySelectorAll('[data-diff]').forEach((x) => x.classList.toggle('on', x === b));
       this.toast(`🎚️ ${this.diff.label}`, '', 900);
@@ -181,6 +188,7 @@ export class BaseArcade {
     this.onProgress?.(this.progress);
     if (this.progress >= 100 && this.state === 'play') this.win();
   }
+  applySabotageDelta(d) { if (!this.destroyed && this.state === 'play') this.setProgress(this.progress + d); }
   bumpCombo() {
     this.combo += 1; this.onCombo?.(this.combo, this.comboTarget);
     this.comboEl.textContent = `${this.combo}/${this.comboTarget}`;
@@ -214,22 +222,21 @@ export class BaseArcade {
     this._toastT = setTimeout(() => this.toastEl?.classList.remove('show'), ms);
   }
   flash() { this.flashEl.classList.add('on'); setTimeout(() => this.flashEl?.classList.remove('on'), 150); }
-  /* particles */
   ring(x, y, color) { this.particles.push({ x, y, vx: 0, vy: 0, life: 0.5, size: 10, color, ring: true }); }
   floatText(x, y, text, color) { this.particles.push({ x, y, vx: 0, vy: -46, life: 0.85, size: 14, color, text }); }
   burst(x, y, n, colors, spread = 120, g = 260) {
     for (let i = 0; i < n; i++) {
-      const a = this.rng() * Math.PI * 2, sp = spread * (0.4 + this.rng() * 0.8);
-      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, g, life: 0.5 + this.rng() * 0.4, size: 3 + this.rng() * 4, color: colors[i % colors.length], rot: this.rng() * 6, vr: (this.rng() - 0.5) * 12, rect: this.rng() < 0.5 });
+      const a = this.fxRng() * Math.PI * 2, sp = spread * (0.4 + this.fxRng() * 0.8);
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, g, life: 0.5 + this.fxRng() * 0.4, size: 3 + this.fxRng() * 4, color: colors[i % colors.length], rot: this.fxRng() * 6, vr: (this.fxRng() - 0.5) * 12, rect: this.fxRng() < 0.5 });
     }
   }
   fireworks() {
     for (let k = 0; k < 3; k++) {
-      const cx = this.w * (0.25 + this.rng() * 0.5), cy = this.h * (0.15 + this.rng() * 0.3);
+      const cx = this.w * (0.25 + this.fxRng() * 0.5), cy = this.h * (0.15 + this.fxRng() * 0.3);
       const hue = ['#F6E05E', '#F687B3', '#9AE6B4', '#63B3ED', '#F6AD55'][k % 5];
       for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
-        this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * (70 + this.rng() * 60), vy: Math.sin(a) * (70 + this.rng() * 60), g: 90, life: 0.8 + this.rng() * 0.3, size: 3.5, color: hue });
+        const a = (i / 18) * Math.PI * 2, sp = 70 + this.fxRng() * 60;
+        this.particles.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 90, life: 0.8 + this.fxRng() * 0.4, size: 3.5, color: hue });
       }
     }
   }
@@ -237,10 +244,10 @@ export class BaseArcade {
     for (const p of this.particles) {
       const a = clamp(p.life / 0.5, 0, 1);
       c.globalAlpha = a;
-      if (p.ring) { c.strokeStyle = p.color; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, p.size + (0.5 - p.life) * 130, 0, 7); c.stroke(); }
+      if (p.ring) { c.strokeStyle = p.color; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, p.size + (0.5 - p.life) * 130, 0, Math.PI * 2); c.stroke(); }
       else if (p.text) { c.fillStyle = p.color; c.font = `700 ${p.size}px Fredoka, sans-serif`; c.textAlign = 'center'; c.strokeStyle = 'rgba(16,19,31,.85)'; c.lineWidth = 3; c.strokeText(p.text, p.x, p.y); c.fillText(p.text, p.x, p.y); }
       else if (p.rect) { c.save(); c.translate(p.x, p.y); c.rotate(p.rot || 0); c.fillStyle = p.color; c.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 1.4); c.restore(); }
-      else { c.fillStyle = p.color; c.beginPath(); c.arc(p.x, p.y, p.size, 0, 7); c.fill(); }
+      else { c.fillStyle = p.color; c.beginPath(); c.arc(p.x, p.y, p.size, 0, Math.PI * 2); c.fill(); }
       c.globalAlpha = 1;
     }
   }

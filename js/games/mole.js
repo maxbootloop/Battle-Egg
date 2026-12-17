@@ -1,8 +1,12 @@
+// js/games/mole.js
 // ============================================================================
 // BattleEgg Portal - MOLE MAYHEM 3D (tilted wooden cabinet, 3D egg-moles, hammer)
-// Normal +6% | Gold +15% | Hedgehog -10% | 4 combo = attack | 100% = win
+// Normal +3% | Gold +8% | Hedgehog -6% | 4 combo = attack | 100% = win
 // ============================================================================
 import { BaseArcade, clamp, lerp } from './arcade-core.js';
+import { GAME_TUNING } from '../tuning.js';
+
+const T = GAME_TUNING.mole;
 
 export class BattleMoleGame extends BaseArcade {
   constructor(container, opts) {
@@ -10,12 +14,8 @@ export class BattleMoleGame extends BaseArcade {
       title: '🔨 MOLE MAYHEM',
       accent: '#F6AD55', glow: 'rgba(246,173,85,.6)',
       comboTarget: 4, soundKey: 'battleegg_mole_sound',
-      hint: 'Tap lubang / tombol <b>1–9</b> · pukul 🥚+6% & 👑+15% · hindari 🦔-10% · 4 combo = <b>⚡</b>',
-      diffs: [
-        { label: 'Santai', spawnMs: 820, stay: 1.35, double: 0.1 },
-        { label: 'Normal', spawnMs: 640, stay: 1.1, double: 0.25 },
-        { label: 'Gila', spawnMs: 470, stay: 0.85, double: 0.45 },
-      ],
+      hint: `Tap lubang · pukul 🥚+${T.gain}% & 👑+${T.gold}% · hindari 🦔${T.hedgehog}% · 4 combo = <b>⚡</b>`,
+      diffs: T.diffs,
     });
     this.onKey = (e) => {
       if (this.destroyed || /INPUT|TEXTAREA/.test(e.target?.tagName || '')) return;
@@ -64,7 +64,8 @@ export class BattleMoleGame extends BaseArcade {
     if (this.state === 'play') {
       this.spawnAcc += dt * 1000;
       if (this.spawnAcc >= this.diff.spawnMs) {
-        this.spawnAcc = 0; this.spawn();
+        this.spawnAcc = 0;
+        this.spawn();
         if (this.rng() < this.diff.double) this.spawn();
       }
     }
@@ -103,10 +104,10 @@ export class BattleMoleGame extends BaseArcade {
     if (m.type === 'hedgehog') {
       this.sfx.bad(); this.shake = 0.6; this.flash();
       this.burst(p.x, p.y - p.s * 0.4, 16, ['#F56565', '#4A5568', '#FEB2B2'], 140);
-      this.floatText(p.x, p.y - p.s * 0.7, '-10%', '#FEB2B2');
-      this.resetCombo(); this.setProgress(this.progress - 10);
+      this.floatText(p.x, p.y - p.s * 0.7, `${T.hedgehog}%`, '#FEB2B2');
+      this.resetCombo(); this.setProgress(this.progress + T.hedgehog);
     } else {
-      const gain = m.type === 'gold' ? 15 : 6;
+      const gain = m.type === 'gold' ? T.gold : T.gain;
       if (m.type === 'gold') { this.sfx.gold(); this.burst(p.x, p.y - p.s * 0.4, 22, ['#F6E05E', '#F6AD55', '#FFF6E5'], 150); }
       else { this.sfx.whack(); this.burst(p.x, p.y - p.s * 0.4, 12, ['#FFFDF7', '#F687B3', '#B7791F'], 110); }
       this.floatText(p.x, p.y - p.s * 0.7, `+${gain}%`, '#9AE6B4');
@@ -115,25 +116,22 @@ export class BattleMoleGame extends BaseArcade {
   }
   render() {
     const c = this.ctx, w = this.w, h = this.h;
-    // day sky
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#63B3ED'); g.addColorStop(0.5, '#BEE3F8'); g.addColorStop(1, '#C6F6D5');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.fillStyle = '#FEF08A'; c.beginPath(); c.arc(w * 0.85, h * 0.12, 24, 0, 7); c.fill();
     c.fillStyle = 'rgba(255,255,255,.85)';
-    for (const [cx, cy, s] of [[0.2, 0.14, 1], [0.5, 0.09, 0.8], [0.7, 0.2, 0.7]]) {
+    for (const [cx, cy, s] of [[0.2, 0.14, 1], [0.5, 0.09, 0.8], [0.7, 0.18, 0.7]]) {
       const x = ((cx + this.time * 0.01) % 1.2) * w;
       c.beginPath(); c.ellipse(x, cy * h, 34 * s, 14 * s, 0, 0, 7); c.ellipse(x + 22 * s, cy * h - 6, 22 * s, 12 * s, 0, 0, 7); c.fill();
     }
-    // cabinet plane (trapezoid)
     const tl = this.proj(-2.1, 2), tr = this.proj(2.1, 2), bl = this.proj(-2.5, 0), br = this.proj(2.5, 0);
     c.fillStyle = '#8B5A2B'; c.strokeStyle = '#2D3748'; c.lineWidth = 4;
     c.beginPath(); c.moveTo(tl.x, tl.y - 30); c.lineTo(tr.x, tr.y - 30); c.lineTo(br.x, br.y + 40); c.lineTo(bl.x, bl.y + 40); c.closePath(); c.fill(); c.stroke();
     const fg = c.createLinearGradient(0, tl.y, 0, bl.y);
     fg.addColorStop(0, '#B7791F'); fg.addColorStop(1, '#9C6B33');
     c.fillStyle = fg;
-    c.beginPath(); c.moveTo(tl.x, tl.y - 20); c.lineTo(tr.x, tr.y - 20); c.lineTo(br.x, br.y + 26); c.lineTo(bl.x, bl.y + 26); c.closePath(); c.fill();
-    // canopy stripes + bulbs
+    c.beginPath(); c.moveTo(tl.x, tl.y - 20); c.lineTo(tr.x, tr.y - 20); c.lineTo(br.x, br.y + 26); c.lineTo(bl.x, bl.y + 26); c.closePath(); c.fill(); c.stroke();
     for (let i = 0; i < 10; i++) {
       c.fillStyle = i % 2 ? '#E53E3E' : '#FFF6E5';
       const x0 = lerp(tl.x, tr.x, i / 10), x1 = lerp(tl.x, tr.x, (i + 1) / 10);
@@ -147,9 +145,7 @@ export class BattleMoleGame extends BaseArcade {
     }
     c.fillStyle = '#2D3748'; c.font = `700 ${Math.max(12, w * 0.03)}px Fredoka, sans-serif`; c.textAlign = 'center';
     c.fillText('🔨 MOLE MAYHEM', w / 2, tl.y - 36);
-    // holes far->near
     for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++) this.drawHole(c, r * 3 + col);
-    // hammer
     this.drawHammer(c);
   }
   drawHole(c, idx) {
@@ -165,7 +161,6 @@ export class BattleMoleGame extends BaseArcade {
       const squash = m.phase === 'hit' ? 0.6 : 1;
       this.drawMole(c, p.x, p.y - lift, p.s * 0.5, m.type, squash);
     }
-    // front lip masks mole bottom
     c.fillStyle = '#5D4037'; c.strokeStyle = '#2D3748'; c.lineWidth = Math.max(1.5, p.s * 0.04);
     c.beginPath(); c.ellipse(p.x, p.y + ry * 0.25, rx * 1.12, ry * 0.9, 0, 0, Math.PI); c.fill(); c.stroke();
   }
@@ -184,7 +179,7 @@ export class BattleMoleGame extends BaseArcade {
       c.fillStyle = '#A0AEC0'; c.beginPath(); c.ellipse(0, r * 0.25, r * 0.8, r * 0.6, 0, 0, 7); c.fill(); c.stroke();
       c.fillStyle = '#1A202C';
       c.beginPath(); c.arc(-r * 0.28, r * 0.15, r * 0.12, 0, 7); c.arc(r * 0.28, r * 0.15, r * 0.12, 0, 7); c.fill();
-      c.fillStyle = '#E53E3E'; c.font = `800 ${r * 0.5}px Fredoka, sans-serif`; c.textAlign = 'center'; c.fillText('-10%', 0, r * 0.75);
+      c.fillStyle = '#E53E3E'; c.font = `800 ${r * 0.5}px Fredoka, sans-serif`; c.textAlign = 'center'; c.fillText(`${T.hedgehog}%`, 0, r * 0.75);
     } else {
       const gold = type === 'gold';
       const body = gold ? '#ECC94B' : '#FFFDF7';
@@ -200,7 +195,7 @@ export class BattleMoleGame extends BaseArcade {
       c.beginPath(); c.arc(-r * 0.3, -r * 0.15, r * 0.13, 0, 7); c.arc(r * 0.3, -r * 0.15, r * 0.13, 0, 7); c.fill();
       c.fillStyle = '#F687B3'; c.beginPath(); c.ellipse(0, r * 0.15, r * 0.2, r * 0.14, 0, 0, 7); c.fill(); c.stroke();
       c.fillStyle = '#2D3748'; c.font = `800 ${r * 0.45}px Fredoka, sans-serif`; c.textAlign = 'center';
-      c.fillText(gold ? '+15%' : '+6%', 0, r * 0.7);
+      c.fillText(gold ? `+${T.gold}%` : `+${T.gain}%`, 0, r * 0.7);
     }
     c.restore();
   }

@@ -1,6 +1,9 @@
+// js/assets/vfx.js
 // ============================================================================
 // BattleEgg Portal - Attack / Sabotage Visual Effects (freeze, smoke, shuffle)
+// Durasi取自 tuning.FX — satu sumber untuk VFX, stun bot, dan copy toko.
 // ============================================================================
+import { FX } from '../tuning.js';
 
 const STROKE = '#2D3748';
 
@@ -19,7 +22,6 @@ function launchProjectile(sourceElement, targetElement, attackType) {
     const targetRect = targetElement.getBoundingClientRect();
     const endX = targetRect.left + targetRect.width / 2;
     const endY = targetRect.top + targetRect.height / 2;
-
     let startX = endX;
     let startY = Math.max(24, targetRect.top - 90);
     if (sourceElement) {
@@ -27,65 +29,52 @@ function launchProjectile(sourceElement, targetElement, attackType) {
       startX = srcRect.left + srcRect.width / 2;
       startY = srcRect.top + srcRect.height / 2;
     }
-
     const proj = document.createElement('div');
     proj.className = 'vfx-projectile';
     proj.style.left = `${startX}px`;
     proj.style.top = `${startY}px`;
     proj.innerHTML = getProjectileSVG(attackType);
     document.body.appendChild(proj);
-
     requestAnimationFrame(() => {
       proj.style.left = `${endX}px`;
       proj.style.top = `${endY}px`;
       proj.style.transform = 'translate(-50%, -50%) scale(1.35) rotate(180deg)';
     });
-
-    setTimeout(() => {
-      proj.remove();
-      resolve();
-    }, 430);
+    setTimeout(() => { proj.remove(); resolve(); }, 430);
   });
 }
 
 function renderFreezeOverlay(targetBoardElement) {
+  const lockMs = FX.freeze.lockMs;
   const overlay = document.createElement('div');
   overlay.className = 'vfx-overlay vfx-freeze';
   overlay.innerHTML = `
-    <!-- 4-Corner Sharp Ice Crystals -->
     <svg class="absolute top-0 left-0 w-16 h-16" viewBox="0 0 80 80"><polygon points="0,0 64,0 38,24 46,44 18,32 0,64" fill="#BEE3F8" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/></svg>
     <svg class="absolute top-0 right-0 w-16 h-16 rotate-90" viewBox="0 0 80 80"><polygon points="0,0 64,0 38,24 46,44 18,32 0,64" fill="#BEE3F8" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/></svg>
     <svg class="absolute bottom-0 right-0 w-16 h-16 rotate-180" viewBox="0 0 80 80"><polygon points="0,0 64,0 38,24 46,44 18,32 0,64" fill="#BEE3F8" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/></svg>
     <svg class="absolute bottom-0 left-0 w-16 h-16 -rotate-90" viewBox="0 0 80 80"><polygon points="0,0 64,0 38,24 46,44 18,32 0,64" fill="#BEE3F8" stroke="${STROKE}" stroke-width="3" stroke-linejoin="round"/></svg>
-
     <div class="px-5 py-2.5 bg-white/95 border-3 border-slate-800 rounded-2xl shadow-lg text-center">
       <div class="text-lg font-extrabold text-sky-600">❄️ BEKU!</div>
-      <div class="text-xs font-bold text-slate-700" data-freeze-timer>2.0s</div>
-    </div>
-  `;
-
+      <div class="text-xs font-bold text-slate-700" data-freeze-timer>${(lockMs / 1000).toFixed(1)}s</div>
+    </div>`;
   targetBoardElement.appendChild(overlay);
-
   const timerEl = overlay.querySelector('[data-freeze-timer]');
-  let remaining = 2000;
+  let remaining = lockMs;
   const iv = setInterval(() => {
     remaining -= 200;
-    if (timerEl && remaining > 0) {
-      timerEl.textContent = `${(remaining / 1000).toFixed(1)}s`;
-    }
+    if (timerEl && remaining > 0) timerEl.textContent = `${(remaining / 1000).toFixed(1)}s`;
   }, 200);
-
   setTimeout(() => {
     clearInterval(iv);
     overlay.classList.add('vfx-freeze-crack');
     setTimeout(() => overlay.remove(), 350);
-  }, 2000);
+  }, lockMs);
 }
 
 function renderSmokeOverlay(targetBoardElement) {
+  const lockMs = FX.smoke.lockMs;
   const overlay = document.createElement('div');
   overlay.className = 'vfx-overlay vfx-smoke';
-
   const cloudPositions = [
     { top: '18%', left: '20%', size: '120px' },
     { top: '22%', left: '52%', size: '130px' },
@@ -94,7 +83,6 @@ function renderSmokeOverlay(targetBoardElement) {
     { top: '46%', left: '54%', size: '130px' },
     { top: '30%', left: '38%', size: '135px' },
   ];
-
   cloudPositions.forEach((pos, idx) => {
     const cloud = document.createElement('div');
     cloud.className = 'vfx-smoke-cloud';
@@ -111,22 +99,18 @@ function renderSmokeOverlay(targetBoardElement) {
         <circle cx="46" cy="50" r="3" fill="#1A202C" />
         <circle cx="68" cy="50" r="3" fill="#1A202C" />
         <path d="M53 58 Q57 62 61 58" fill="none" stroke="#1A202C" stroke-width="2.5" stroke-linecap="round" />
-      </svg>
-    `;
-
+      </svg>`;
     const disperse = () => cloud.classList.add('dispersed');
     cloud.addEventListener('pointerdown', disperse);
-    cloud.addEventListener('pointerenter', (e) => {
-      if (e.buttons > 0) disperse();
-    });
+    cloud.addEventListener('pointerenter', (e) => { if (e.buttons > 0) disperse(); });
     overlay.appendChild(cloud);
   });
-
   targetBoardElement.appendChild(overlay);
-  setTimeout(() => overlay.remove(), 2900);
+  setTimeout(() => overlay.remove(), lockMs);
 }
 
 function renderShuffleOverlay(targetBoardElement, onShuffle) {
+  const lockMs = FX.shuffle.lockMs;
   const overlay = document.createElement('div');
   overlay.className = 'vfx-overlay vfx-shuffle';
   overlay.innerHTML = `
@@ -140,47 +124,24 @@ function renderShuffleOverlay(targetBoardElement, onShuffle) {
       <span class="px-3 py-1 bg-white border-2 border-slate-800 rounded-xl text-xs font-extrabold text-purple-700">
         🌀 ANGIN ACAK!
       </span>
-    </div>
-  `;
-
+    </div>`;
   const cardEls = targetBoardElement.querySelectorAll('[data-vfx-card], .playing-card');
   cardEls.forEach((el) => el.classList.add('vfx-card-shake'));
   targetBoardElement.appendChild(overlay);
-
   setTimeout(() => {
     cardEls.forEach((el) => el.classList.remove('vfx-card-shake'));
     overlay.remove();
-    if (typeof onShuffle === 'function') {
-      onShuffle();
-    }
-  }, 1000);
+    if (typeof onShuffle === 'function') onShuffle();
+  }, lockMs);
 }
 
-/**
- * Triggers a sabotage projectile + visual overlay on targetBoardElement.
- * @param {HTMLElement} targetBoardElement - Must have position: relative (or non-static)
- * @param {'freeze'|'smoke'|'shuffle'} attackType
- * @param {{ sourceElement?: HTMLElement, onShuffle?: Function }} options
- */
 export async function triggerAttackVFX(targetBoardElement, attackType, options = {}) {
   if (!targetBoardElement) return;
-
-  // Ensure target can host absolute overlay
   const computed = window.getComputedStyle(targetBoardElement);
-  if (computed.position === 'static') {
-    targetBoardElement.style.position = 'relative';
-  }
-
-  // Remove existing VFX overlay if any
+  if (computed.position === 'static') targetBoardElement.style.position = 'relative';
   targetBoardElement.querySelectorAll('.vfx-overlay').forEach((el) => el.remove());
-
   await launchProjectile(options.sourceElement || null, targetBoardElement, attackType);
-
-  if (attackType === 'freeze') {
-    renderFreezeOverlay(targetBoardElement);
-  } else if (attackType === 'smoke') {
-    renderSmokeOverlay(targetBoardElement);
-  } else if (attackType === 'shuffle') {
-    renderShuffleOverlay(targetBoardElement, options.onShuffle);
-  }
+  if (attackType === 'freeze') renderFreezeOverlay(targetBoardElement);
+  else if (attackType === 'smoke') renderSmokeOverlay(targetBoardElement);
+  else if (attackType === 'shuffle') renderShuffleOverlay(targetBoardElement, options.onShuffle);
 }
