@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BattleEgg — Preview Evolusi Telur (Stage 1–5)</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{display:['Fredoka','Nunito','sans-serif'],body:['Nunito','sans-serif']},borderWidth:{3:'3px'},colors:{ink:'#2D3748',paper:'#FFF6E5'}}}};</script>
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/egg-animations.css">
+</head>
+<body class="font-body text-slate-800">
+<div id="bg-stage" aria-hidden="true"><div class="bg-rays"></div><div class="bg-blob bg-blob-a"></div><div class="bg-blob bg-blob-b"></div><div class="bg-dots"></div></div>
+<main class="relative z-10 max-w-4xl mx-auto px-4 py-8">
+  <div class="flex items-center gap-3 flex-wrap">
+    <a href="./index.html" class="cutout-btn px-4 py-2 bg-white text-sm">← Kembali ke Portal</a>
+    <h1 class="font-display font-semibold text-2xl">🥚 Preview Avatar Telur (Stage 1–5)</h1>
+  </div>
+  <p class="text-sm font-bold text-slate-500 mt-2">Tes visual SVG prosedural (<code>js/assets/eggs.js</code>), kustomisasi skin, dan animasi CSS.</p>
+
+  <div class="cutout-card p-5 mt-5 text-center">
+    <div id="pv-hero" class="w-44 h-44 sm:w-56 sm:h-56 mx-auto egg-anim-idle"></div>
+    <div id="pv-hero-label" class="font-display font-semibold text-lg mt-2"></div>
+    <div class="flex gap-2 justify-center mt-3 flex-wrap" id="pv-stages"></div>
+  </div>
+
+  <div class="grid sm:grid-cols-2 gap-4 mt-5">
+    <div class="cutout-card p-4">
+      <h2 class="font-display font-semibold text-lg mb-2">Pilih Skin Telur</h2>
+      <div class="flex flex-col gap-2" id="pv-skins"></div>
+    </div>
+    <div class="cutout-card p-4">
+      <h2 class="font-display font-semibold text-lg mb-2">Tes Animasi CSS</h2>
+      <div class="flex flex-col gap-2">
+        <button class="pv-anim cutout-btn py-2 bg-amber-300 text-sm" data-anim="egg-anim-idle">😌 Idle Wobble</button>
+        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="egg-anim-win">🏆 Menang (Jump)</button>
+        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="egg-anim-hit">⚡ Kena Serangan (Shake)</button>
+        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="">⏸️ Diam</button>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="font-display font-semibold text-xl mt-6 mb-3">Semua Stage Evolusi</h2>
+  <div id="pv-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
+</main>
+<script type="module">
+import { getEggSVG } from './js/assets/eggs.js';
+import { EGG_SKINS, EVOLUTION_STAGES } from './js/config.js';
+let skinId = 'classic', anim = 'egg-anim-idle', stage = 4;
+const skinBtns = { classic: '🥚 Classic Cream', golden_shell: '👑 Golden Crown', cyber_mint: '⚡ Cyber Mint', sakura_blush: '🌸 Sakura Blush' };
+document.getElementById('pv-skins').innerHTML = Object.entries(skinBtns).map(([id, label]) =>
+  `<button class="pv-skin cutout-btn py-2 text-sm ${id === skinId ? 'bg-amber-300' : 'bg-white'}" data-skin="${id}">${label}</button>`).join('');
+document.getElementById('pv-stages').innerHTML = EVOLUTION_STAGES.map((s) =>
+  `<button class="pv-stage chip ${s.stage === stage ? 'bg-amber-300' : ''}" data-stage="${s.stage}">Stage ${s.stage}</button>`).join('');
+function render() {
+  const skin = EGG_SKINS[skinId];
+  const hero = document.getElementById('pv-hero');
+  hero.className = `w-44 h-44 sm:w-56 sm:h-56 mx-auto ${anim}`;
+  hero.innerHTML = getEggSVG(stage, skin.shell, skin.accent);
+  document.getElementById('pv-hero-label').textContent = `Stage ${stage}: ${EVOLUTION_STAGES[stage - 1].name} — ${skin.name}`;
+  document.getElementById('pv-grid').innerHTML = EVOLUTION_STAGES.map((s) => `
+    <div class="cutout-card-sm p-3 text-center bg-white">
+      <div class="w-20 h-20 mx-auto ${anim}">${getEggSVG(s.stage, skin.shell, skin.accent)}</div>
+      <div class="text-[11px] font-extrabold mt-1 leading-tight">Stage ${s.stage}<br>${s.name}</div>
+      <div class="text-[9px] font-bold text-slate-500 mt-0.5">${s.minCoins.toLocaleString('id-ID')}${s.maxCoins === Infinity ? '+' : '–' + s.maxCoins.toLocaleString('id-ID')} 🪙</div>
+    </div>`).join('');
+}
+document.querySelectorAll('.pv-skin').forEach((b) => b.addEventListener('click', () => {
+  skinId = b.dataset.skin;
+  document.querySelectorAll('.pv-skin').forEach((x) => { x.classList.toggle('bg-amber-300', x === b); x.classList.toggle('bg-white', x !== b); });
+  render();
+}));
+document.querySelectorAll('.pv-anim').forEach((b) => b.addEventListener('click', () => {
+  anim = b.dataset.anim;
+  document.querySelectorAll('.pv-anim').forEach((x) => { x.classList.toggle('bg-amber-300', x === b); x.classList.toggle('bg-white', x !== b); });
+  render();
+}));
+document.querySelectorAll('.pv-stage').forEach((b) => b.addEventListener('click', () => {
+  stage = Number(b.dataset.stage);
+  document.querySelectorAll('.pv-stage').forEach((x) => x.classList.toggle('bg-amber-300', x === b));
+  render();
+}));
+render();
+</script>
+</body>
+</html>
