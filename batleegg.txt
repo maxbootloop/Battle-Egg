@@ -1,0 +1,28 @@
+battleegg/
+├── index.html                  ← BARU (markup lengkap)
+├── preview-eggs.html           ← BARU (lab preview telur)
+├── preview-cards-vfx.html      ← BARU (lab preview kartu & VFX)
+├── css/
+│   ├── styles.css              ← BARU (tema paper-cutout)
+│   ├── egg-animations.css      (tetap)
+│   └── game-vfx.css            (tetap)
+└── js/
+    ├── app.js                  ← DIPERBARUI
+    ├── lobby.js                ← DIPERBAIKI
+    ├── shop.js                 ← BARU
+    ├── ui.js                   ← BARU
+    ├── auth.js                 (tetap)
+    ├── config.js               (tetap)
+    ├── egg.js                  (tetap)
+    ├── progression.js          (tetap)
+    ├── assets/
+    │   ├── eggs.js             ← DIPERBAIKI (SVG stage 2–5)
+    │   ├── cards.js            (tetap)
+    │   ├── vfx.js              (tetap)
+    │   └── sound.js            ← BARU
+    └── games/
+        ├── balloon.js          (tetap)
+        ├── mole.js             (tetap)
+        ├── frog.js             (tetap)
+        ├── blackjack.js        ← DIPERBAIKI (lifecycle)
+        └── poker.js            ← DIPERBAIKI (lifecycle)
