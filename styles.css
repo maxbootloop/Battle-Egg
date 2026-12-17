@@ -1,0 +1,89 @@
+/* ============================================================================
+   BattleEgg Portal — Paper-Cutout Casual Theme (GameBang 2000-an)
+============================================================================ */
+:root{
+  --ink:#2D3748; --paper:#FFF6E5; --cream:#FFFDF7;
+  --sun:#FACC15; --amber:#F6AD55; --amber-deep:#DD6B20;
+  --sky:#4299E1; --leaf:#48BB78; --rose:#F56565; --grape:#9F7AEA;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Nunito',sans-serif;background:var(--paper);color:var(--ink);min-height:100vh;overflow-x:hidden}
+h1,h2,h3,.font-display{font-family:'Fredoka','Nunito',sans-serif}
+.hidden{display:none!important}
+
+/* Scrollbar khas portal */
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track{background:#FFE9C7}
+::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--sun),var(--amber));border:3px solid #FFE9C7;border-radius:10px}
+::-webkit-scrollbar-thumb:hover{background:var(--amber-deep)}
+*{scrollbar-width:thin;scrollbar-color:var(--amber) #FFE9C7}
+
+/* Latar berlapis */
+#bg-stage{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bg-rays{position:absolute;inset:-40%;background:repeating-conic-gradient(from 0deg at 50% 32%,rgba(250,204,21,.10) 0 9deg,transparent 9deg 18deg);animation:raysSpin 90s linear infinite}
+.bg-dots{position:absolute;inset:0;background-image:radial-gradient(rgba(45,55,72,.09) 1.5px,transparent 1.6px);background-size:26px 26px}
+.bg-blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.45}
+.bg-blob-a{width:46vw;height:46vw;left:-12vw;top:-10vw;background:radial-gradient(circle,#90CDF4,#63B3ED 60%,transparent 72%);animation:blobDrift 26s ease-in-out infinite alternate}
+.bg-blob-b{width:40vw;height:40vw;right:-10vw;bottom:-12vw;background:radial-gradient(circle,#FBB6CE,#F687B3 55%,transparent 72%);animation:blobDrift 32s ease-in-out infinite alternate-reverse}
+.bg-float{position:absolute;font-size:2rem;opacity:.32;animation:floatY 9s ease-in-out infinite}
+@keyframes raysSpin{to{transform:rotate(360deg)}}
+@keyframes blobDrift{from{transform:translate(0,0) scale(1)}to{transform:translate(6vw,4vh) scale(1.15)}}
+@keyframes floatY{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-22px) rotate(6deg)}}
+
+/* Komponen cutout */
+.cutout-card{background:var(--cream);border:3px solid var(--ink);border-radius:1.25rem;box-shadow:5px 5px 0 rgba(45,55,72,.9)}
+.cutout-card-sm{background:var(--cream);border:2px solid var(--ink);border-radius:.9rem;box-shadow:3px 3px 0 rgba(45,55,72,.85)}
+.cutout-btn{font-family:'Fredoka',sans-serif;font-weight:600;border:3px solid var(--ink);border-radius:1rem;box-shadow:0 4px 0 var(--ink);transition:transform .08s ease,box-shadow .08s ease,filter .15s ease;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
+.cutout-btn:hover{filter:brightness(1.07)}
+.cutout-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.cutout-btn:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:0 4px 0 var(--ink);filter:none}
+.chip{display:inline-flex;align-items:center;gap:.3rem;border:2px solid var(--ink);border-radius:999px;padding:.15rem .6rem;font-weight:800;font-size:.72rem;background:#fff;box-shadow:2px 2px 0 rgba(45,55,72,.7)}
+.logo-title{font-family:'Fredoka';font-weight:700;color:var(--sun);-webkit-text-stroke:2px var(--ink);text-shadow:3px 3px 0 var(--ink);letter-spacing:.5px}
+
+.game-select-card{background:var(--cream);border:3px solid var(--ink);border-radius:1.1rem;box-shadow:4px 4px 0 rgba(45,55,72,.85);cursor:pointer;transition:transform .14s ease;text-align:center;padding:.8rem .5rem;-webkit-tap-highlight-color:transparent}
+.game-select-card:hover{transform:translateY(-4px) rotate(-1.2deg)}
+.game-select-card.ring-4{transform:translateY(-2px)}
+.bet-tier-btn{background:var(--cream);border:3px solid var(--ink);border-radius:1rem;box-shadow:3px 3px 0 rgba(45,55,72,.85);cursor:pointer;padding:.6rem .5rem;font-weight:800;transition:transform .12s ease;text-align:center}
+.bet-tier-btn:hover{transform:translateY(-2px)}
+.mode-toggle-btn{border:3px solid var(--ink);border-radius:999px;padding:.4rem 1rem;font-weight:800;font-family:'Fredoka';background:#fff;cursor:pointer;box-shadow:0 3px 0 var(--ink);transition:transform .08s}
+.mode-toggle-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.shop-tab{border:2px solid var(--ink);border-radius:999px;padding:.3rem .8rem;font-size:.75rem;font-weight:800;background:#fff;cursor:pointer}
+.shop-tab.active{background:var(--sun);box-shadow:2px 2px 0 rgba(45,55,72,.8)}
+
+/* Lintasan balap */
+.race-track{position:relative;border:3px solid var(--ink);border-radius:1rem;background:linear-gradient(180deg,#C6F6D5,#9AE6B4);overflow:hidden;box-shadow:inset 0 0 0 3px rgba(255,255,255,.5),4px 4px 0 rgba(45,55,72,.85);transition:height .3s ease}
+.race-track::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(180deg,transparent 0 34px,rgba(45,55,72,.09) 34px 36px)}
+.race-start{position:absolute;left:3.5%;top:6px;bottom:6px;border-left:3px dashed rgba(45,55,72,.45)}
+.finish-flag{position:absolute;right:6px;top:6px;bottom:6px;width:16px;border:2px solid var(--ink);border-radius:5px;background:repeating-conic-gradient(var(--ink) 0 25%,#fff 0 50%) 0 0/10px 10px}
+.race-runner{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:1px;transition:left .5s cubic-bezier(.22,1,.36,1);z-index:5}
+.race-crown{position:absolute;top:-15px;font-size:12px;filter:drop-shadow(1px 1px 0 rgba(45,55,72,.6))}
+.opp-stunned{animation:eggHitShake .4s linear infinite;filter:saturate(.55)}
+.board-locked #arena-board-container{pointer-events:none;filter:grayscale(.25)}
+#arena-board-container{height:min(60vh,540px);min-height:430px}
+@media (max-width:640px){#arena-board-container{height:58vh;min-height:400px}}
+
+.timer-danger{background:#FED7D7!important;color:#C53030!important;animation:pulseDanger 1s ease-in-out infinite}
+@keyframes pulseDanger{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+
+@keyframes eggBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+.egg-bob{animation:eggBob .8s ease-in-out infinite}
+
+/* Modal, toast, confetti */
+.modal-backdrop{position:fixed;inset:0;z-index:70;background:rgba(45,55,72,.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:1rem;overflow-y:auto}
+.modal-pop{animation:modalPop .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes modalPop{from{transform:scale(.82) translateY(18px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+#toast-layer{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:95;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:92vw}
+.toast{background:var(--cream);border:2px solid var(--ink);border-radius:999px;box-shadow:3px 3px 0 rgba(45,55,72,.8);padding:.4rem 1rem;font-weight:800;font-size:.8rem;max-width:92vw;animation:toastIn .25s cubic-bezier(.34,1.56,.64,1),toastOut .3s ease 2.2s forwards}
+.toast-good{background:#C6F6D5}.toast-bad{background:#FED7D7}.toast-gold{background:#FEFCBF}
+@keyframes toastIn{from{transform:translateY(-16px) scale(.8);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes toastOut{to{transform:translateY(-10px);opacity:0}}
+.confetti-layer{position:fixed;inset:0;z-index:80;pointer-events:none;overflow:hidden}
+.confetti-piece{position:absolute;top:-4vh;width:10px;height:14px;border:2px solid var(--ink);border-radius:3px;animation:confettiFall linear forwards}
+@keyframes confettiFall{to{transform:translateY(112vh) rotate(720deg)}}
+
+.pop-in{animation:popIn .5s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes popIn{from{transform:scale(.86) translateY(14px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+
+.btn-sound{width:2.4rem;height:2.4rem;flex:none;border:3px solid var(--ink);border-radius:999px;background:var(--sun);box-shadow:0 3px 0 var(--ink);font-size:1.05rem;cursor:pointer;transition:transform .08s}
+.btn-sound:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.btn-sound.sound-off{background:#E2E8F0}

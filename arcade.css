@@ -1,0 +1,40 @@
+/* ============================================================================
+   BattleEgg Portal - Arcade Cabinet shell (Balloon Blitz & Mole Mayhem)
+============================================================================ */
+.ar-scene{position:relative;height:100%;display:flex;flex-direction:column;gap:6px;
+  background:#141828;border:3px solid #2D3748;border-radius:1.1rem;padding:8px;overflow:hidden;
+  box-shadow:inset 0 0 0 2px rgba(246,224,94,.16),inset 0 0 44px rgba(0,0,0,.6)}
+.ar-hud{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative;z-index:3}
+.ar-title{font:700 13px 'Fredoka','Nunito',sans-serif;letter-spacing:.06em;margin-right:auto;
+  color:var(--ar-accent,#F6E05E);text-shadow:0 0 9px var(--ar-glow,rgba(246,224,94,.6)),0 2px 0 #10131f}
+.ar-chip{display:inline-flex;align-items:center;gap:4px;font:800 11px 'Nunito',sans-serif;color:#FFF6E5;
+  background:linear-gradient(180deg,#2D3748,#1A202C);border:2px solid var(--ar-accent,#F6E05E);
+  border-radius:999px;padding:3px 10px;box-shadow:0 2px 0 rgba(0,0,0,.5);white-space:nowrap}
+.ar-chip b{color:var(--ar-accent,#F6E05E)}
+.ar-seg{display:inline-flex;border:2px solid #2D3748;border-radius:999px;overflow:hidden;background:#1A202C}
+.ar-seg button{font:800 10px 'Nunito',sans-serif;color:#A0AEC0;background:transparent;border:0;cursor:pointer;padding:4px 9px}
+.ar-seg button.on{background:linear-gradient(180deg,#F6E05E,#F6AD55);color:#1A202C}
+.ar-round{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid var(--ar-accent,#F6E05E);cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#4A5568,#1A202C);color:#FFF6E5;font-size:15px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5);transition:transform .08s}
+.ar-round:active{transform:translateY(2px)}
+.ar-round.off{border-color:#718096;color:#718096}
+.ar-stage{position:relative;flex:1;min-height:230px;border-radius:.9rem;overflow:hidden;border:2px solid #2D3748;background:#0d1020}
+.ar-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.ar-stage::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:repeating-linear-gradient(180deg,rgba(255,255,255,.04) 0 1px,transparent 1px 3px),
+  radial-gradient(ellipse at 50% 45%,transparent 56%,rgba(8,10,20,.5) 100%)}
+.ar-flash{position:absolute;inset:0;pointer-events:none;background:#F56565;opacity:0;transition:opacity .12s}
+.ar-flash.on{opacity:.3}
+.ar-toast{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%) scale(.6);z-index:4;pointer-events:none;opacity:0;
+  font:700 19px 'Fredoka','Nunito',sans-serif;color:#FFF6E5;text-align:center;white-space:nowrap;
+  background:rgba(20,24,40,.9);border:3px solid var(--ar-accent,#F6E05E);border-radius:16px;padding:8px 18px;
+  box-shadow:0 4px 0 rgba(0,0,0,.5),0 0 22px var(--ar-glow,rgba(246,224,94,.35));
+  transition:opacity .18s,transform .18s cubic-bezier(.34,1.56,.64,1)}
+.ar-toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ar-toast.bad{border-color:#F56565;color:#FEB2B2}
+.ar-toast.good{border-color:#68D391;color:#9AE6B4}
+.ar-foot{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;z-index:3;
+  font:800 10px 'Nunito',sans-serif;color:#A0AEC0;text-align:center;line-height:1.4;padding:2px 4px}
+.ar-foot b{color:var(--ar-accent,#F6E05E)}
+@media (max-width:400px){.ar-title{font-size:11px}.ar-seg button{padding:3px 7px}}

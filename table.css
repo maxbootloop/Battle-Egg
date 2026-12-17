@@ -1,0 +1,179 @@
+/* ============================================================================
+   BattleEgg Portal - Casino Table (Higgs-Domino style) for Blackjack & Poker
+============================================================================ */
+.ct-scene{height:100%;display:flex;flex-direction:column;gap:6px;position:relative;
+  background:radial-gradient(ellipse at 50% -10%,#3A6073 0%,#1C3345 55%,#101F2E 100%);
+  border:3px solid #2D3748;border-radius:1.1rem;padding:8px;overflow:hidden}
+.ct-scene::before{content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0%,rgba(246,224,94,.14),transparent 55%),
+  radial-gradient(rgba(255,255,255,.045) 1px,transparent 1.4px);background-size:auto,22px 22px}
+
+/* ---- Top strip: dealer / pot / timer ---- */
+.ct-top{display:flex;align-items:center;gap:8px;min-height:46px;padding:4px 10px;position:relative;z-index:4;
+  background:linear-gradient(180deg,#24404F,#152A38);border:2px solid #2D3748;border-radius:12px;
+  box-shadow:inset 0 1px 0 rgba(246,224,94,.25),0 3px 0 rgba(0,0,0,.35);color:#FFF6E5}
+.ct-dealer-av{width:34px;height:34px;border-radius:50%;padding:2px;flex:none;
+  background:conic-gradient(#F6E05E,#B7791F,#F6E05E);border:2px solid #2D3748}
+.ct-dealer-av>div{width:100%;height:100%;border-radius:50%;background:#FFF6E5;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.ct-dealer-av svg{width:90%;height:90%}
+.ct-top-label{font:800 10px 'Nunito';letter-spacing:.06em;color:#F6E05E;text-transform:uppercase}
+.ct-score-badge{font:700 15px 'Fredoka';color:#2D3748;background:linear-gradient(180deg,#F6E05E,#F6AD55);
+  border:2px solid #2D3748;border-radius:10px;padding:1px 10px;box-shadow:0 2px 0 #2D3748}
+.ct-top-cards{display:flex;gap:3px;margin-left:auto}
+.ct-top-cards>div{width:25px;height:35px;filter:drop-shadow(1px 2px 0 rgba(0,0,0,.4))}
+.ct-pot{font:700 13px 'Fredoka';color:#F6E05E;display:flex;align-items:center;gap:5px}
+.ct-shoe{width:26px;height:36px;position:relative;flex:none}
+.ct-shoe>div{position:absolute;inset:0}
+.ct-shoe>div:nth-child(2){transform:translate(2px,-2px)}
+.ct-shoe>div:nth-child(3){transform:translate(4px,-4px)}
+.ct-timer-pill{margin-left:auto;font:800 12px 'Nunito';background:#FFF6E5;color:#2D3748;border:2px solid #2D3748;
+  border-radius:999px;padding:2px 10px;box-shadow:0 2px 0 #2D3748}
+.ct-timer-pill.low{background:#FED7D7;color:#C53030;animation:pulseDanger 1s infinite}
+
+/* ---- Table & felt ---- */
+.ct-tablewrap{position:relative;flex:1;min-height:0;z-index:2}
+.ct-felt{position:absolute;inset:3% 2% 11%;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 36%,#2F8F6B 0%,#1E6B50 55%,#114936 100%);
+  border:9px solid #7B4B2A;outline:3px solid #2D3748;
+  box-shadow:inset 0 0 0 3px #F6E05E,inset 0 0 46px rgba(0,0,0,.5),0 12px 26px rgba(0,0,0,.45)}
+.ct-felt::before{content:'';position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.5px);background-size:14px 14px}
+.ct-felt-line{position:absolute;inset:13% 10%;border:2px dashed rgba(246,224,94,.32);border-radius:50%}
+.ct-logo{position:absolute;left:50%;top:64%;transform:translate(-50%,-50%);text-align:center;
+  font:700 15px 'Fredoka';letter-spacing:.18em;color:rgba(255,255,255,.10);pointer-events:none;white-space:nowrap}
+.ct-chips{position:absolute;display:flex;gap:3px;z-index:3;pointer-events:none}
+.ct-chips-l{left:9%;bottom:16%}
+.ct-chips-r{right:9%;bottom:16%}
+.ct-chipstack{width:22px;height:22px;border-radius:50%;border:2px solid #2D3748;
+  background:repeating-conic-gradient(#fff 0 20deg,transparent 20deg 40deg),var(--c,#E53E3E);
+  box-shadow:0 2px 0 #2D3748,0 4px 0 rgba(0,0,0,.3)}
+
+/* ---- Center play zone ---- */
+.ct-center{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:min(84%,480px);
+  display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5}
+.ct-status{font:800 12px 'Nunito';color:#F6E05E;background:rgba(10,22,32,.82);border:2px solid rgba(246,224,94,.55);
+  border-radius:999px;padding:3px 14px;text-align:center;max-width:100%;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.ct-hand{display:flex;justify-content:center;align-items:flex-end;min-height:80px}
+.ct-card{width:56px;height:78px;flex:none;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.35))}
+.ct-hand .ct-card+.ct-card{margin-left:-12px}
+.ct-total{font:700 13px 'Fredoka';color:#2D3748;background:linear-gradient(180deg,#F6E05E,#F6AD55);
+  border:2px solid #2D3748;border-radius:999px;padding:1px 12px;box-shadow:0 2px 0 #2D3748}
+.ct-deal{animation:ctDeal .45s cubic-bezier(.2,.8,.3,1) both}
+@keyframes ctDeal{from{transform:translate(40px,-80px) rotate(14deg) scale(.55);opacity:0}to{transform:none;opacity:1}}
+.ct-poker-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%}
+.ct-poker-slot{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ct-poker-slot .ct-card{width:100%;height:auto;aspect-ratio:5/7;transition:transform .15s ease,filter .15s ease}
+.ct-poker-slot.ct-held .ct-card{transform:translateY(-8px);filter:drop-shadow(0 0 0 #F6E05E) drop-shadow(0 0 7px rgba(246,224,94,.9))}
+.ct-hold-tag{font:800 9px 'Nunito';border:2px solid #2D3748;border-radius:999px;padding:0 8px;background:#fff;color:#A0AEC0}
+.ct-held .ct-hold-tag{background:linear-gradient(180deg,#F6E05E,#F6AD55);color:#2D3748}
+
+/* ---- Seats ---- */
+.ct-seat{position:absolute;transform:translate(-50%,-50%);width:90px;display:flex;flex-direction:column;align-items:center;gap:2px;z-index:6;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ct-avatar-ring{width:54px;height:54px;border-radius:50%;padding:3px;position:relative;flex:none;
+  background:conic-gradient(#F6E05E,#B7791F,#F6E05E,#B7791F,#F6E05E);border:2px solid #2D3748;
+  box-shadow:0 3px 0 rgba(0,0,0,.45);transition:transform .15s ease}
+.ct-seat:hover .ct-avatar-ring{transform:scale(1.06)}
+.ct-avatar{width:100%;height:100%;border-radius:50%;background:radial-gradient(#FFFDF7,#FFE9C7);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.ct-avatar svg{width:92%;height:92%}
+.ct-mine .ct-avatar-ring{width:62px;height:62px;background:conic-gradient(#90CDF4,#2B6CB0,#90CDF4,#2B6CB0,#90CDF4)}
+.ct-team-red .ct-avatar-ring{background:conic-gradient(#FEB2B2,#C53030,#FEB2B2,#C53030,#FEB2B2)}
+.ct-team-blue .ct-avatar-ring{background:conic-gradient(#90CDF4,#2B6CB0,#90CDF4,#2B6CB0,#90CDF4)}
+.ct-pct{position:absolute;top:-5px;right:-7px;font:800 9px 'Nunito';color:#2D3748;background:#F6E05E;
+  border:2px solid #2D3748;border-radius:999px;padding:0 5px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.ct-name{font:800 10px 'Nunito';color:#FFF6E5;background:rgba(10,22,32,.88);border:1px solid rgba(246,224,94,.5);
+  border-radius:999px;padding:1px 8px;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-coins{font:800 9px 'Nunito';color:#F6E05E;text-shadow:0 1px 0 rgba(0,0,0,.8)}
+.ct-pbar{width:64px;height:5px;border:1px solid #2D3748;border-radius:99px;background:rgba(0,0,0,.55);overflow:hidden}
+.ct-pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#F6E05E,#F6AD55);transition:width .5s ease}
+.ct-mini{display:flex;gap:1px;height:17px;margin-top:1px}
+.ct-mini>div{width:12px;height:17px;filter:drop-shadow(1px 1px 0 rgba(0,0,0,.4))}
+.ct-targeted .ct-avatar-ring{outline:3px dashed #FC8181;outline-offset:3px;animation:ctPulse 1s ease-in-out infinite}
+@keyframes ctPulse{0%,100%{outline-color:#FC8181}50%{outline-color:#F6E05E}}
+.ct-hit{animation:eggHitShake .4s linear 2}
+.ct-quake{animation:ctQuake .3s linear}
+@keyframes ctQuake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,2px)}50%{transform:translate(4px,-2px)}75%{transform:translate(-3px,-1px)}}
+
+/* ---- Emote bubbles & floats ---- */
+.ct-bubble-slot{position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);z-index:20;pointer-events:none}
+.ct-bubble{position:relative;font-size:30px;line-height:1.15;background:#fff;border:2.5px solid #2D3748;border-radius:14px;
+  padding:3px 9px;box-shadow:3px 3px 0 rgba(0,0,0,.4);animation:ctBubbleIn .3s cubic-bezier(.34,1.56,.64,1);white-space:nowrap}
+.ct-bubble::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);
+  border:7px solid transparent;border-top-color:#2D3748}
+.ct-bubble.ct-phrase{font:800 11px 'Nunito';color:#2D3748}
+.ct-bubble.out{animation:ctBubbleOut .3s ease forwards}
+@keyframes ctBubbleIn{from{transform:scale(.3) translateY(10px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+@keyframes ctBubbleOut{to{transform:scale(.6) translateY(-8px);opacity:0}}
+.ct-float{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);z-index:21;pointer-events:none;
+  font:800 13px 'Fredoka';text-shadow:0 2px 0 rgba(0,0,0,.7);animation:ctFloat .95s ease-out forwards;white-space:nowrap}
+.ct-float.good{color:#9AE6B4}.ct-float.bad{color:#FEB2B2}.ct-float.gold{color:#F6E05E}
+@keyframes ctFloat{from{transform:translate(-50%,0);opacity:1}to{transform:translate(-50%,-30px);opacity:0}}
+
+/* ---- Gift FX ---- */
+.ct-gift-fly{position:fixed;left:0;top:0;z-index:96;font-size:38px;line-height:1;pointer-events:none;
+  filter:drop-shadow(0 5px 7px rgba(0,0,0,.45));will-change:transform}
+.ct-impact{position:fixed;left:0;top:0;z-index:96;pointer-events:none}
+.ct-impact-ring{position:absolute;left:-26px;top:-26px;width:52px;height:52px;border-radius:50%;
+  border:4px solid #F6E05E;animation:ctRing .5s ease-out forwards}
+@keyframes ctRing{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+.ct-impact-bit{position:absolute;left:-7px;top:-7px;font-size:15px;line-height:1}
+.ct-gift-banner{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:25;white-space:nowrap;
+  font:800 11px 'Nunito';color:#2D3748;background:linear-gradient(90deg,#B7791F,#F6E05E 30%,#FFFDF7 50%,#F6E05E 70%,#B7791F);
+  border:2px solid #2D3748;border-radius:999px;padding:4px 16px;box-shadow:0 3px 0 rgba(0,0,0,.45);
+  animation:ctBanner 2.1s ease forwards}
+@keyframes ctBanner{0%{transform:translate(-50%,-26px);opacity:0}12%{transform:translate(-50%,0);opacity:1}82%{transform:translate(-50%,0);opacity:1}100%{transform:translate(-50%,-14px);opacity:0}}
+
+/* ---- Social panels ---- */
+.ct-panel{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:min(97%,440px);z-index:30;
+  background:#FFFDF7;border:3px solid #2D3748;border-radius:1rem;box-shadow:5px 5px 0 rgba(0,0,0,.45);padding:8px;
+  animation:ctPanelIn .22s cubic-bezier(.34,1.56,.64,1)}
+@keyframes ctPanelIn{from{transform:translate(-50%,14px) scale(.92);opacity:0}to{transform:translate(-50%,0) scale(1);opacity:1}}
+.ct-panel-head{display:flex;align-items:center;justify-content:space-between;font:700 13px 'Fredoka';color:#2D3748;margin-bottom:6px}
+.ct-panel-x{width:24px;height:24px;border:2px solid #2D3748;border-radius:8px;background:#FEB2B2;font-weight:800;font-size:11px;cursor:pointer}
+.ct-emote-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.ct-emote-btn{font-size:23px;line-height:1;padding:5px 0;border:2px solid #2D3748;border-radius:10px;background:#FFF6E5;
+  cursor:pointer;transition:transform .1s;box-shadow:0 2px 0 #2D3748}
+.ct-emote-btn:hover{transform:scale(1.12);background:#FEFCBF}
+.ct-emote-btn:active{transform:translateY(2px)}
+.ct-phrases{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.ct-phrase-btn{font:800 10px 'Nunito';border:2px solid #2D3748;border-radius:999px;background:#EBF8FF;padding:2px 9px;cursor:pointer;box-shadow:0 2px 0 #2D3748}
+.ct-phrase-btn:active{transform:translateY(2px);box-shadow:none}
+.ct-gift-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.ct-gift-btn{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;
+  border:2px solid #2D3748;border-radius:12px;background:#FFF6E5;cursor:pointer;box-shadow:0 3px 0 #2D3748;transition:transform .1s}
+.ct-gift-btn:hover{transform:translateY(-2px);background:#FEFCBF}
+.ct-gift-btn:active{transform:translateY(2px);box-shadow:none}
+.ct-gift-btn .g-e{font-size:25px;line-height:1.1}
+.ct-gift-btn .g-n{font:800 9px 'Nunito';color:#2D3748}
+.ct-gift-btn .g-p{font:800 8px 'Nunito';color:#B7791F}
+.ct-gift-btn.cooling{opacity:.55;cursor:not-allowed}
+.ct-gift-cd{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:800 14px 'Fredoka';color:#2D3748;background:rgba(255,253,247,.72);border-radius:10px}
+.ct-panel-hint{font:700 10px 'Nunito';color:#718096;margin-top:6px;text-align:center}
+
+/* ---- Controls ---- */
+.ct-controls{display:flex;flex-direction:column;gap:6px;position:relative;z-index:4}
+.ct-social{display:flex;align-items:center;gap:6px}
+.ct-round-btn{width:42px;height:42px;flex:none;border-radius:50%;border:3px solid #2D3748;font-size:18px;cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#FFFDF7,#F6E05E 45%,#F6AD55);box-shadow:0 3px 0 #2D3748;transition:transform .08s}
+.ct-round-btn:active{transform:translateY(3px);box-shadow:none}
+.ct-target{flex:1;min-width:0;font:800 11px 'Nunito';color:#FFF6E5;background:rgba(10,22,32,.85);
+  border:2px solid rgba(246,224,94,.5);border-radius:999px;padding:6px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.ct-target b{color:#F6E05E}
+.ct-actions{display:flex;gap:8px}
+.ct-action{flex:1;padding:12px 8px;border-radius:14px;border:3px solid #2D3748;font:600 16px 'Fredoka';color:#fff;
+  cursor:pointer;box-shadow:0 4px 0 #2D3748;transition:transform .08s,box-shadow .08s,filter .15s;text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.ct-action:hover{filter:brightness(1.08)}
+.ct-action:active{transform:translateY(3px);box-shadow:0 1px 0 #2D3748}
+.ct-action:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:0 4px 0 #2D3748;filter:none}
+.ct-action-hit{background:linear-gradient(180deg,#63B3ED,#3182CE)}
+.ct-action-stand{background:linear-gradient(180deg,#FC8181,#E53E3E)}
+.ct-action-draw{background:linear-gradient(180deg,#68D391,#38A169)}
+
+@media (max-width:400px){
+  .ct-seat{width:76px}
+  .ct-avatar-ring{width:46px;height:46px}
+  .ct-mine .ct-avatar-ring{width:54px;height:54px}
+  .ct-card{width:48px;height:67px}
+  .ct-name{max-width:76px;font-size:9px}
+  .ct-emote-btn{font-size:20px}
+}

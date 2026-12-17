@@ -1,0 +1,64 @@
+/* ============================================================================
+   BattleEgg Portal - FROGGER RIVER DASH (Arcade pseudo-3D) theme
+============================================================================ */
+.fg-scene{position:relative;height:100%;display:flex;flex-direction:column;gap:6px;
+  background:#1A202C;border:3px solid #2D3748;border-radius:1.1rem;padding:8px;overflow:hidden;
+  box-shadow:inset 0 0 0 2px rgba(246,224,94,.18),inset 0 0 40px rgba(0,0,0,.6)}
+.fg-stage{position:relative;flex:1;min-height:220px;border-radius:.9rem;overflow:hidden;
+  border:2px solid #2D3748;background:#101528}
+.fg-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.fg-stage::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:repeating-linear-gradient(180deg,rgba(255,255,255,.045) 0 1px,transparent 1px 3px),
+  radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(10,12,24,.5) 100%)}
+.fg-flash{position:absolute;inset:0;pointer-events:none;background:#F56565;opacity:0;transition:opacity .12s}
+.fg-flash.on{opacity:.32}
+
+/* ---- HUD ---- */
+.fg-hud{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:relative;z-index:3}
+.fg-chip{display:inline-flex;align-items:center;gap:4px;font:800 11px 'Nunito',sans-serif;color:#FFF6E5;
+  background:linear-gradient(180deg,#2D3748,#1A202C);border:2px solid #F6E05E;border-radius:999px;
+  padding:3px 10px;box-shadow:0 2px 0 rgba(0,0,0,.5);white-space:nowrap}
+.fg-chip b{color:#F6E05E}
+.fg-title{font:700 13px 'Fredoka','Nunito',sans-serif;letter-spacing:.08em;color:#9AE6B4;
+  text-shadow:0 0 8px rgba(104,211,145,.7),0 2px 0 #1A202C;margin-right:auto}
+.fg-mute{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid #F6E05E;cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#4A5568,#1A202C);color:#FFF6E5;font-size:15px;
+  box-shadow:0 2px 0 rgba(0,0,0,.5);transition:transform .08s}
+.fg-mute:active{transform:translateY(2px)}
+.fg-mute.off{border-color:#718096;color:#718096}
+.fg-timer{height:8px;border:2px solid #2D3748;border-radius:99px;background:#101528;overflow:hidden;position:relative;z-index:3}
+.fg-timer i{display:block;height:100%;width:100%;border-radius:99px;
+  background:linear-gradient(90deg,#48BB78,#F6E05E 60%,#F56565);transition:width .25s linear}
+.fg-timer.low i{animation:fgBlink .5s steps(2) infinite}
+@keyframes fgBlink{50%{opacity:.35}}
+
+/* ---- Center toast ---- */
+.fg-toast{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.6);z-index:4;
+  pointer-events:none;opacity:0;font:700 20px 'Fredoka','Nunito',sans-serif;color:#FFF6E5;text-align:center;
+  background:rgba(26,32,44,.88);border:3px solid #F6E05E;border-radius:16px;padding:8px 18px;
+  box-shadow:0 4px 0 rgba(0,0,0,.5),0 0 24px rgba(246,224,94,.35);white-space:nowrap;
+  transition:opacity .18s,transform .18s cubic-bezier(.34,1.56,.64,1)}
+.fg-toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.fg-toast.bad{border-color:#F56565;color:#FEB2B2}
+.fg-toast.good{border-color:#68D391;color:#9AE6B4}
+
+/* ---- D-pad controls ---- */
+.fg-controls{display:flex;align-items:center;justify-content:center;gap:14px;position:relative;z-index:3;padding:2px 0}
+.fg-pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,46px);gap:5px}
+.fg-btn{border:3px solid #2D3748;border-radius:14px;font:700 19px 'Fredoka',sans-serif;color:#1A202C;cursor:pointer;
+  background:linear-gradient(180deg,#9AE6B4,#48BB78);box-shadow:0 4px 0 #2D3748,inset 0 2px 0 rgba(255,255,255,.5);
+  transition:transform .07s,box-shadow .07s,filter .12s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.fg-btn:hover{filter:brightness(1.08)}
+.fg-btn:active,.fg-btn.press{transform:translateY(3px);box-shadow:0 1px 0 #2D3748}
+.fg-btn.amber{background:linear-gradient(180deg,#FBD38D,#F6AD55)}
+.fg-up{grid-column:2;grid-row:1}
+.fg-left{grid-column:1;grid-row:2}
+.fg-down{grid-column:2;grid-row:2}
+.fg-right{grid-column:3;grid-row:2}
+.fg-hint{font:800 10px 'Nunito',sans-serif;color:#A0AEC0;text-align:center;line-height:1.5;max-width:120px}
+.fg-hint b{color:#F6E05E}
+@media (max-width:400px){
+  .fg-pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(2,42px)}
+  .fg-title{font-size:11px}
+  .fg-hint{display:none}
+}

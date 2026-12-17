@@ -1,0 +1,79 @@
+/* ============================================================================
+   BattleEgg Portal - Lightweight Egg Avatar CSS Animations
+   Works with SVG <g> classes: .egg-body, .egg-eyes, .egg-feet, .egg-wings
+   ============================================================================ */
+
+.egg-svg .egg-body,
+.egg-svg .egg-eyes,
+.egg-svg .egg-feet,
+.egg-svg .egg-wings {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Eye blinking (subtle & periodic) */
+@keyframes eggBlink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.12); }
+}
+
+.egg-anim-idle .egg-eyes,
+.egg-anim-win .egg-eyes {
+  animation: eggBlink 3.6s ease-in-out infinite;
+}
+
+/* 1. Idle wobble / gentle bounce */
+@keyframes eggIdleWobble {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-3px) rotate(-2.5deg); }
+  50% { transform: translateY(0) rotate(0deg); }
+  75% { transform: translateY(-3px) rotate(2.5deg); }
+}
+
+.egg-anim-idle .egg-body {
+  animation: eggIdleWobble 2.2s ease-in-out infinite;
+}
+
+/* Wing flap (especially cute on Stage 5 & waving Stage 3/4) */
+@keyframes eggWingFlap {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  50% { transform: scaleY(0.86) translateY(-3px); }
+}
+
+.egg-anim-idle .egg-wings {
+  animation: eggWingFlap 0.7s ease-in-out infinite;
+}
+
+.egg-anim-win .egg-wings {
+  animation: eggWingFlap 0.28s ease-in-out infinite;
+}
+
+/* 2. Victory Jump */
+@keyframes eggWinJump {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(4px) scale(1.08, 0.92); }
+  50% { transform: translateY(-16px) scale(0.95, 1.06); }
+  80% { transform: translateY(2px) scale(1.05, 0.95); }
+}
+
+.egg-anim-win .egg-body {
+  animation: eggWinJump 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+/* 3. Hit / Sabotage Shake */
+@keyframes eggHitShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-6px, 2px) rotate(-6deg); }
+  30% { transform: translate(6px, -2px) rotate(6deg); }
+  45% { transform: translate(-5px, -1px) rotate(-4deg); }
+  60% { transform: translate(5px, 1px) rotate(4deg); }
+  75% { transform: translate(-3px, 0) rotate(-2deg); }
+}
+
+.egg-anim-hit .egg-body {
+  animation: eggHitShake 0.45s linear infinite;
+}
+
+.egg-anim-hit .egg-feet {
+  animation: eggHitShake 0.25s linear infinite;
+}

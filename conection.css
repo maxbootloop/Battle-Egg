@@ -1,0 +1,94 @@
+/* ============================================================================
+   BattleEgg Portal - Panel Koneksi Server (paper-cutout language)
+============================================================================ */
+.cn-badge{display:inline-flex;align-items:center;gap:.35rem;font:800 11px 'Nunito',sans-serif;
+  border:2px solid #2D3748;border-radius:999px;padding:.25rem .7rem;cursor:pointer;
+  background:#FFFDF7;color:#2D3748;box-shadow:2px 2px 0 rgba(45,55,72,.75);transition:transform .08s,filter .15s}
+.cn-badge:hover{filter:brightness(1.05)}
+.cn-badge:active{transform:translateY(2px);box-shadow:none}
+.cn-badge .cn-dot{width:8px;height:8px;border-radius:50%;background:#A0AEC0;box-shadow:0 0 0 0 rgba(72,187,120,.6)}
+.cn-badge.online{background:#C6F6D5}
+.cn-badge.online .cn-dot{background:#2F855A;animation:cnPulse 2s ease-out infinite}
+.cn-badge.demo{background:#FEFCBF}
+.cn-badge.demo .cn-dot{background:#D69E2E}
+@keyframes cnPulse{0%{box-shadow:0 0 0 0 rgba(47,133,90,.55)}70%{box-shadow:0 0 0 7px rgba(47,133,90,0)}100%{box-shadow:0 0 0 0 rgba(47,133,90,0)}}
+
+.cn-backdrop{position:fixed;inset:0;z-index:88;background:rgba(45,55,72,.6);backdrop-filter:blur(4px);
+  display:flex;align-items:center;justify-content:center;padding:1rem;overflow-y:auto}
+.cn-backdrop.hidden{display:none!important}
+.cn-card{width:100%;max-width:560px;background:#FFFDF7;border:3px solid #2D3748;border-radius:1.25rem;
+  box-shadow:6px 6px 0 rgba(45,55,72,.9);padding:1.1rem;animation:cnPop .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes cnPop{from{transform:scale(.86) translateY(16px);opacity:0}to{transform:scale(1) translateY(0);opacity:1}}
+.cn-head{display:flex;align-items:flex-start;gap:.7rem}
+.cn-icon{width:44px;height:44px;flex:none;border:3px solid #2D3748;border-radius:14px;display:flex;align-items:center;
+  justify-content:center;font-size:21px;background:linear-gradient(150deg,#F6E05E,#F6AD55);box-shadow:0 3px 0 #2D3748}
+.cn-title{font:600 20px 'Fredoka','Nunito',sans-serif;color:#2D3748;line-height:1.15}
+.cn-sub{font:700 11px 'Nunito',sans-serif;color:#718096;margin-top:2px}
+.cn-x{margin-left:auto;width:34px;height:34px;flex:none;border:3px solid #2D3748;border-radius:12px;background:#FEB2B2;
+  font-weight:800;cursor:pointer;box-shadow:0 3px 0 #2D3748}
+.cn-x:active{transform:translateY(3px);box-shadow:none}
+
+.cn-status{display:flex;align-items:center;gap:.5rem;margin-top:.85rem;padding:.55rem .8rem;border:2px solid #2D3748;
+  border-radius:14px;background:#FFF6E5;font:800 12px 'Nunito',sans-serif;color:#2D3748}
+.cn-status.online{background:#C6F6D5}
+.cn-status.demo{background:#FEFCBF}
+.cn-status .cn-dot{width:10px;height:10px;border-radius:50%;background:#D69E2E;flex:none}
+.cn-status.online .cn-dot{background:#2F855A}
+.cn-status small{display:block;font-weight:700;font-size:10px;color:#718096;word-break:break-all}
+
+.cn-field{margin-top:.7rem}
+.cn-label{font:800 10px 'Nunito',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#4A5568}
+.cn-inputwrap{display:flex;gap:.4rem;margin-top:.25rem}
+.cn-input{flex:1;min-width:0;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#2D3748;background:#fff;
+  border:3px solid #2D3748;border-radius:12px;padding:.55rem .7rem;outline:none;transition:box-shadow .15s}
+.cn-input:focus{box-shadow:0 0 0 4px rgba(246,173,85,.55)}
+.cn-input.bad{border-color:#C53030;box-shadow:0 0 0 4px rgba(245,101,101,.3)}
+.cn-eye{width:42px;flex:none;border:3px solid #2D3748;border-radius:12px;background:#FFF6E5;cursor:pointer;font-size:14px;box-shadow:0 3px 0 #2D3748}
+.cn-eye:active{transform:translateY(3px);box-shadow:none}
+.cn-err{font:700 10px 'Nunito',sans-serif;color:#C53030;margin-top:.25rem;min-height:12px}
+
+.cn-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+.cn-btn{flex:1;min-width:130px;font:600 13px 'Fredoka','Nunito',sans-serif;border:3px solid #2D3748;border-radius:14px;
+  padding:.6rem .7rem;cursor:pointer;box-shadow:0 4px 0 #2D3748;transition:transform .08s,filter .15s;color:#2D3748}
+.cn-btn:hover{filter:brightness(1.06)}
+.cn-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #2D3748}
+.cn-btn:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:0 4px 0 #2D3748}
+.cn-test{background:linear-gradient(180deg,#90CDF4,#63B3ED)}
+.cn-save{background:linear-gradient(180deg,#9AE6B4,#48BB78)}
+.cn-demo{background:#FFFDF7}
+
+.cn-diag{margin-top:.8rem;border:2px solid #2D3748;border-radius:14px;overflow:hidden;background:#fff}
+.cn-diag-head{font:800 10px 'Nunito',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#4A5568;
+  background:#FFF6E5;padding:.4rem .7rem;border-bottom:2px solid #2D3748}
+.cn-row{display:flex;align-items:center;gap:.55rem;padding:.45rem .7rem;border-bottom:1px dashed rgba(45,55,72,.2);font:700 11px 'Nunito',sans-serif}
+.cn-row:last-child{border-bottom:0}
+.cn-ico{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid #2D3748;display:flex;align-items:center;
+  justify-content:center;font-size:10px;background:#EDF2F7}
+.cn-row.ok .cn-ico{background:#9AE6B4}
+.cn-row.warn .cn-ico{background:#FBD38D}
+.cn-row.fail .cn-ico{background:#FEB2B2}
+.cn-row.run .cn-ico{background:#BEE3F8;animation:cnSpin .8s linear infinite}
+@keyframes cnSpin{to{transform:rotate(360deg)}}
+.cn-row b{color:#2D3748;font-weight:800}
+.cn-row span{color:#718096;font-weight:700;margin-left:auto;text-align:right;max-width:60%}
+
+.cn-guide{margin-top:.8rem;border:2px dashed rgba(45,55,72,.45);border-radius:14px;padding:.7rem;background:#FFF6E5}
+.cn-guide h4{font:600 13px 'Fredoka',sans-serif;color:#2D3748;margin-bottom:.4rem}
+.cn-step{display:flex;gap:.5rem;font:700 11px 'Nunito',sans-serif;color:#4A5568;margin-bottom:.3rem;line-height:1.45}
+.cn-num{width:18px;height:18px;flex:none;border-radius:50%;background:#2D3748;color:#FFF6E5;font-size:10px;
+  display:flex;align-items:center;justify-content:center;font-weight:800}
+.cn-guide-actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem}
+.cn-mini{font:800 11px 'Nunito',sans-serif;border:2px solid #2D3748;border-radius:999px;padding:.3rem .8rem;
+  background:#fff;cursor:pointer;box-shadow:0 2px 0 #2D3748;text-decoration:none;color:#2D3748;display:inline-block}
+.cn-mini:active{transform:translateY(2px);box-shadow:none}
+.cn-note{font:700 10px 'Nunito',sans-serif;color:#718096;margin-top:.7rem;line-height:1.5}
+
+#cn-toast-layer{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99;display:flex;flex-direction:column;
+  align-items:center;gap:8px;pointer-events:none;width:max-content;max-width:92vw}
+.cn-toast{background:#FFFDF7;border:2px solid #2D3748;border-radius:999px;box-shadow:3px 3px 0 rgba(45,55,72,.8);
+  padding:.4rem 1rem;font:800 12px 'Nunito',sans-serif;color:#2D3748;max-width:92vw;text-align:center;
+  animation:cnToastIn .25s cubic-bezier(.34,1.56,.64,1),cnToastOut .3s ease 2.4s forwards}
+.cn-toast.good{background:#C6F6D5}.cn-toast.bad{background:#FED7D7}.cn-toast.gold{background:#FEFCBF}
+@keyframes cnToastIn{from{transform:translateY(-16px) scale(.85);opacity:0}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes cnToastOut{to{transform:translateY(-10px);opacity:0}}
+@media (max-width:420px){.cn-btn{min-width:100%}.cn-row span{max-width:52%}}
