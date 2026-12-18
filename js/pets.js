@@ -1,10 +1,7 @@
 // js/pet.js
 // ============================================================================
-// BattleEgg Portal - Pet Path layer (REVISI anti-gagal-load).
-// EGG_PATHS didefinisikan LOKAL (tidak di-import dari assets/eggs.js) sehingga
-// tetap jalan walau generator di server masih versi lama (3-argumen).
-// getEggSVG lama mengabaikan argumen ke-4 -> render classic (graceful);
-// generator baru (4-argumen) otomatis memakai jalur terpilih.
+// BattleEgg Portal - Pet Path layer. EGG_PATHS lokal (tidak bergantung export
+// generator), sehingga aman untuk generator lama maupun baru.
 // ============================================================================
 import { getEggSVG } from './assets/eggs.js';
 import { EGG_SKINS } from './config.js';
@@ -30,16 +27,11 @@ export const myPath = () => pathOf(getCurrentProfile());
 export function eggSVG(stage, skinId, pathId) {
   const skin = EGG_SKINS[skinId] || EGG_SKINS.classic;
   const path = EGG_PATHS[pathId] ? pathId : 'classic';
-  try {
-    return getEggSVG(stage, skin.shell, skin.accent, path);
-  } catch {
-    return getEggSVG(stage, skin.shell, skin.accent);
-  }
+  try { return getEggSVG(stage, skin.shell, skin.accent, path); }
+  catch { return getEggSVG(stage, skin.shell, skin.accent); }
 }
 export function myEgg(stage) {
   const p = getCurrentProfile();
   return eggSVG(stage, p?.equipped_egg_skin, myPath());
 }
-export function racerEgg(r) {
-  return eggSVG(r.egg_stage || 1, r.skin, r.pet_path);
-}
+export function racerEgg(r) { return eggSVG(r.egg_stage || 1, r.skin, r.pet_path); }
