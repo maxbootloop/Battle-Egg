@@ -1,14 +1,21 @@
 // js/pet.js
 // ============================================================================
-// BattleEgg Portal - Pet Path layer.
-// Tempatkan file unggahan pada: js/assets/eggs.js, css/egg-animations.css,
-// preview-eggs.html. Modul ini menyambungkan jalur pet ke seluruh render site.
+// BattleEgg Portal - Pet Path layer (REVISI anti-gagal-load).
+// EGG_PATHS didefinisikan LOKAL (tidak di-import dari assets/eggs.js) sehingga
+// tetap jalan walau generator di server masih versi lama (3-argumen).
+// getEggSVG lama mengabaikan argumen ke-4 -> render classic (graceful);
+// generator baru (4-argumen) otomatis memakai jalur terpilih.
 // ============================================================================
-import { getEggSVG, EGG_PATHS } from './assets/eggs.js';
+import { getEggSVG } from './assets/eggs.js';
 import { EGG_SKINS } from './config.js';
 import { getCurrentProfile } from './auth.js';
 
-export { EGG_PATHS };
+export const EGG_PATHS = {
+  classic: { id: 'classic', label: 'Classic (Dragon)' },
+  capybara: { id: 'capybara', label: 'Capybara' },
+  duck: { id: 'duck', label: 'Bebek' },
+  cat: { id: 'cat', label: 'Kucing' },
+};
 
 export const PET_CATALOG = [
   { id: 'classic', category: 'pet_path', name: 'Classic Dragon', description: 'Jalur naga klasik: telur -> anak naga -> Dragon Master.', price_gems: 0 },
@@ -22,7 +29,12 @@ export const myPath = () => pathOf(getCurrentProfile());
 
 export function eggSVG(stage, skinId, pathId) {
   const skin = EGG_SKINS[skinId] || EGG_SKINS.classic;
-  return getEggSVG(stage, skin.shell, skin.accent, pathId || 'classic');
+  const path = EGG_PATHS[pathId] ? pathId : 'classic';
+  try {
+    return getEggSVG(stage, skin.shell, skin.accent, path);
+  } catch {
+    return getEggSVG(stage, skin.shell, skin.accent);
+  }
 }
 export function myEgg(stage) {
   const p = getCurrentProfile();
