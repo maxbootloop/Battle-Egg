@@ -1,8 +1,6 @@
 // js/tuning.js
 // ============================================================================
-// BattleEgg Portal - Tuning Sheet Fase 2 (satu sumber angka gameplay)
-// Bot: target waktu finis jujur + cooldown serang + imunitas pemain.
-// FX: satu tabel durasi untuk VFX, stun bot, dan delta progres.
+// BattleEgg Portal - Tuning Sheet (satu sumber angka + copy gameplay).
 // ============================================================================
 
 export const BOT_PACING = {
@@ -15,9 +13,12 @@ export const PLAYER_STUN_IMMUNITY_MS = 2000;
 export const PROGRESS_BROADCAST_MS = 220;
 
 export const FX = {
-  freeze:  { label: '❄️ BEKU', lockMs: 1500, progressDelta: 0,  wipeable: false },
-  smoke:   { label: '💨 ASAP', lockMs: 2500, progressDelta: 0,  wipeable: true },
-  shuffle: { label: '🌀 ACAK', lockMs: 800,  progressDelta: -4, wipeable: false },
+  freeze:  { label: '❄️ BEKU', lockMs: 1500, progressDelta: 0,  wipeable: false,
+    desc: 'Membekukan papan lawan 1,5 detik. Tidak bisa dilawan.' },
+  smoke:   { label: '💨 ASAP', lockMs: 2500, progressDelta: 0,  wipeable: true,
+    desc: 'Menutupi papan 2,5 detik. Lawan bisa mengusap asap untuk mempercepat.' },
+  shuffle: { label: '🌀 ACAK', lockMs: 800,  progressDelta: -4, wipeable: false,
+    desc: 'Mengacak papan lawan 0,8 detik dan mengurangi progres 4%.' },
 };
 
 export const GAME_TUNING = {
@@ -42,4 +43,5 @@ export const GAME_TUNING = {
     gains: { strong: 55, trips: 35, twoPair: 22, onePair: 12 },
   },
   blackjack: { win: 18, blackjack: 30, push: 6 },
+  frog: { goalsToWin: 2, goalValue: 45, runSeconds: 32 },
 };

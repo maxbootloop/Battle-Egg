@@ -1,7 +1,7 @@
 // js/shop.js
 // ============================================================================
-// BattleEgg Portal - Toko Kosmetik. FASE 3a: pembelian via RPC purchase_item.
-// Top-up gratis dihapus; Stars menyusul (Fase 3b).
+// BattleEgg Portal - Toko Kosmetik. Copy attack_fx diambil dari tuning FX
+// (satu sumber kebenaran durasi/efek), pembelian via RPC, top-up via Stars.
 // ============================================================================
 import { COSMETIC_CATALOG, EGG_SKINS } from './config.js';
 import { getCurrentProfile, getInventory, updateProfileStats, isServerProfile } from './auth.js';
@@ -10,16 +10,20 @@ import { getCardBackSVG } from './assets/cards.js';
 import { haptic } from './telegram.js';
 import { notify } from './server-status.js';
 import { purchaseItem } from './economy.js';
+import { buyPack, starsSupported, PACKS } from './stars.js';
+import { FX } from './tuning.js';
 
 let activeCat = 'egg_skin';
 let onChangeCb = null;
 let bound = false;
+let buying = false;
 
 const FX_PREVIEW = {
   freeze: { emoji: '❄️', bg: 'bg-sky-100' },
   smoke: { emoji: '💨', bg: 'bg-slate-200' },
   shuffle: { emoji: '🌀', bg: 'bg-purple-100' },
 };
+const descFor = (item) => (item.category === 'attack_fx' ? (FX[item.id]?.desc || item.description) : item.description);
 
 export function initShop(onChange) {
   onChangeCb = onChange;
@@ -40,7 +44,6 @@ export function initShop(onChange) {
       haptic('select'); renderShop();
     });
   });
-
   document.getElementById('shop-grid')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
@@ -60,9 +63,23 @@ export function initShop(onChange) {
   topup?.addEventListener('click', (e) => { if (e.target === topup) topup.classList.add('hidden'); });
 
   document.querySelectorAll('.topup-pack').forEach((pack) => {
-    pack.addEventListener('click', () => {
-      haptic('warning');
-      notify('⭐ Pembayaran Telegram Stars menyusul (Fase 3b). Gems belum bisa diisi ulang.', 'gold');
+    pack.addEventListener('click', async () => {
+      if (buying) return;
+      const gems = Number(pack.dataset.gems) || 0;
+      const p = PACKS.find((x) => x.gems === gems) || PACKS[0];
+      if (!starsSupported()) { haptic('warning'); notify('⭐ Top-up Stars hanya di dalam Telegram (mobile/desktop).', 'gold'); return; }
+      buying = true; haptic('medium');
+      const res = await buyPack(p.id);
+      buying = false;
+      if (res.ok) {
+        haptic('success'); notify(`💎 +${p.gems} Gems masuk! Terima kasih.`, 'good');
+        const label = document.getElementById('topup-gems');
+        if (label) label.textContent = getCurrentProfile()?.gems ?? 0;
+        renderShop(); onChangeCb?.();
+      } else if (res.reason === 'cancelled') notify('Pembayaran dibatalkan.', 'gold');
+      else if (res.reason === 'pending') notify('⏳ Pembayaran pending; gems masuk setelah selesai.', 'gold');
+      else if (res.reason === 'failed') { haptic('error'); notify('Pembayaran gagal.', 'bad'); }
+      else { haptic('error'); notify('Invoice tidak tersedia. Coba lagi nanti.', 'bad'); }
     });
   });
 }
@@ -109,7 +126,7 @@ function renderShop() {
       <div class="shrink-0 flex items-center justify-center">${preview(item)}</div>
       <div class="min-w-0 flex-1">
         <div class="font-extrabold text-sm leading-tight">${item.name}</div>
-        <div class="text-[11px] text-slate-500 font-semibold leading-snug mt-0.5">${item.description}</div>
+        <div class="text-[11px] text-slate-500 font-semibold leading-snug mt-0.5">${descFor(item)}</div>
       </div>${btn}</div>`;
   }).join('');
 }
@@ -119,28 +136,17 @@ async function handleAction(action, id, cat) {
   if (!profile) return;
   const item = COSMETIC_CATALOG.find((i) => i.id === id && i.category === cat);
   if (!item) return;
-
   if (action === 'buy') {
-    if ((profile.gems ?? 0) < item.price_gems) {
-      haptic('error');
-      notify(`💎 Gems kurang. Butuh ${item.price_gems}, punya ${profile.gems ?? 0}.`, 'bad');
-      return;
-    }
+    if ((profile.gems ?? 0) < item.price_gems) { haptic('error'); notify(`💎 Gems kurang. Butuh ${item.price_gems}, punya ${profile.gems ?? 0}.`, 'bad'); return; }
     const res = await purchaseItem(item);
-    if (!res.ok) {
-      haptic('error');
-      notify(res.reason === 'insufficient' ? '💎 Gems kurang.' : 'Pembelian gagal.', 'bad');
-      return;
-    }
+    if (!res.ok) { haptic('error'); notify(res.reason === 'insufficient' ? '💎 Gems kurang.' : 'Pembelian gagal.', 'bad'); return; }
     haptic('success');
     notify(cat === 'shield' ? '🛡️ Egg Shield aktif!' : `🎉 ${item.name} dibeli!`, 'good');
   } else if (action === 'equip') {
     await updateProfileStats({ [`equipped_${cat}`]: id });
-    haptic('select');
-    notify(`✓ ${item.name} dipakai!`, 'good');
+    haptic('select'); notify(`✓ ${item.name} dipakai!`, 'good');
   }
   renderShop();
   onChangeCb?.();
 }
-
 export function isShopReady() { return isServerProfile(); }
