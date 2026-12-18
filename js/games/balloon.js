@@ -1,9 +1,10 @@
 // js/games/balloon.js
 // ============================================================================
 // BattleEgg Portal - BALLOON BLITZ 3D (carnival night, glossy depth balloons)
+// FIX: roundRect fallback (WebView lama) + shade benar; gameplay tetap.
 // Correct color +4% | Bomb -6% | 5 combo = attack | 100% = win
 // ============================================================================
-import { BaseArcade, clamp, lerp, shade } from './arcade-core.js';
+import { BaseArcade, clamp, lerp, shade, roundRectPath } from './arcade-core.js';
 import { GAME_TUNING } from '../tuning.js';
 
 const T = GAME_TUNING.balloon;
@@ -20,7 +21,7 @@ export class BattleBalloonGame extends BaseArcade {
       title: '🎈 BALLOON BLITZ',
       accent: '#F687B3', glow: 'rgba(246,135,179,.6)',
       comboTarget: 5, soundKey: 'battleegg_balloon_sound',
-      hint: `Tap / klik balon sesuai <b>warna target</b> · hindari 💣 · 5 combo = <b>⚡ Serang</b>`,
+      hint: 'Tap / klik balon sesuai <b>warna target</b> · hindari 💣 · 5 combo = <b>⚡ Serang</b>',
       diffs: T.diffs,
     });
     this.stars = Array.from({ length: 46 }, () => ({ x: this.rng(), y: this.rng() * 0.5, p: this.rng() * 6 }));
@@ -143,7 +144,7 @@ export class BattleBalloonGame extends BaseArcade {
     const tw = c.measureText(label).width + 30;
     c.fillStyle = this.target.fill; c.strokeStyle = '#2D3748'; c.lineWidth = 3;
     const bx = w / 2 - tw / 2, by = 26;
-    c.beginPath(); c.roundRect(bx, by, tw, 30, 12); c.fill(); c.stroke();
+    roundRectPath(c, bx, by, tw, 30, 12); c.fill(); c.stroke();
     c.fillStyle = this.target.id === 'yellow' ? '#2D3748' : '#FFF6E5';
     c.fillText(label, w / 2, by + 21);
     const sorted = [...this.balloons].sort((a, b) => b.t - a.t || a.z - b.z);

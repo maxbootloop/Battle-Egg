@@ -1,7 +1,9 @@
 // js/lobby.js
 // ============================================================================
-// BattleEgg Portal - Lobby & Room + Social. Finalisasi B6: tim 2v2 konsisten
-// antara ruang tunggu dan saat start (satu aturan index%2 atas urutan presence).
+// BattleEgg Portal - Lobby & Room + Social.
+// FIX: tombol "Start Game!" & "Isi Bot & Mulai" kini dijamin muncul untuk host
+// (dihitung ulang dari room.host_id vs profil, disinkronkan tiap presence sync,
+// dan disuntik ke DOM bila markup lama tidak memilikinya).
 // ============================================================================
 import { getSupabase, EGG_SKINS, BET_TIERS } from './config.js';
 import { getCurrentProfile, ensureProfileRow, isServerProfile } from './auth.js';
@@ -36,6 +38,38 @@ function generateRoomCode() {
   return out;
 }
 function teamFor(mode, index) { return mode === '2v2' ? (index % 2 === 0 ? 'red' : 'blue') : null; }
+function amHost() {
+  const p = getCurrentProfile();
+  return Boolean(activeRoom && p && activeRoom.host_id === p.id);
+}
+
+function syncHostControls() {
+  const host = amHost();
+  isHost = host;
+  const readyBtn = document.getElementById('btn-toggle-ready');
+  const row = readyBtn?.parentElement;
+  let start = document.getElementById('btn-start-room');
+  let fill = document.getElementById('btn-fill-bots');
+  const leave = document.getElementById('btn-leave-room');
+  if (!start && row) {
+    start = document.createElement('button');
+    start.id = 'btn-start-room';
+    start.className = 'cutout-btn px-4 py-2 bg-amber-400 text-sm';
+    start.textContent = 'Start Game!';
+    start.addEventListener('click', () => startHostedRoom(false));
+    row.insertBefore(start, leave || null);
+  }
+  if (!fill && row) {
+    fill = document.createElement('button');
+    fill.id = 'btn-fill-bots';
+    fill.className = 'cutout-btn px-4 py-2 bg-purple-300 text-sm';
+    fill.textContent = '🤖 Isi Bot & Mulai';
+    fill.addEventListener('click', () => startHostedRoom(true));
+    row.insertBefore(fill, leave || null);
+  }
+  start?.classList.toggle('hidden', !host);
+  fill?.classList.toggle('hidden', !host);
+}
 
 export function initLobby({ onMatchStart, onRealtimeEvent }) {
   onMatchStartCallback = onMatchStart;
@@ -318,8 +352,7 @@ function enterWaitingRoom(room) {
   document.getElementById('waiting-room-code').textContent = room.code;
   const stake = document.getElementById('waiting-stake');
   if (stake) stake.textContent = `🪙 Meja ${room.bet_amount ?? 50}`;
-  document.getElementById('btn-start-room')?.classList.toggle('hidden', !isHost);
-  document.getElementById('btn-fill-bots')?.classList.toggle('hidden', !isHost);
+  syncHostControls();
   const readyBtn = document.getElementById('btn-toggle-ready');
   if (readyBtn) { readyBtn.textContent = '✓ Siap'; readyBtn.classList.add('bg-emerald-300'); readyBtn.classList.remove('bg-white'); }
   const inviteBtn = document.getElementById('btn-copy-invite');
@@ -333,14 +366,14 @@ function subscribeRoomChannel(room) {
   if (realtimeChannel) supabase.removeChannel(realtimeChannel);
   realtimeChannel = supabase.channel(`room:${room.code}`, { config: { presence: { key: profile.id } } });
   realtimeChannel
-    .on('presence', { event: 'sync' }, () => renderWaitingPlayers(Object.values(realtimeChannel.presenceState()).flat()))
+    .on('presence', { event: 'sync' }, () => { renderWaitingPlayers(Object.values(realtimeChannel.presenceState()).flat()); syncHostControls(); })
     .on('broadcast', { event: 'game_start' }, ({ payload }) => { stopCountdown(); onMatchStartCallback?.(payload); })
     .on('broadcast', { event: 'progress_update' }, ({ payload }) => onRealtimeEventCallback?.('progress_update', payload))
     .on('broadcast', { event: 'player_attack' }, ({ payload }) => onRealtimeEventCallback?.('player_attack', payload))
     .on('broadcast', { event: 'table_event' }, ({ payload }) => onRealtimeEventCallback?.('table_event', payload))
     .on('broadcast', { event: 'match_win' }, ({ payload }) => onRealtimeEventCallback?.('match_win', payload))
     .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') await realtimeChannel.track(toRacer(profile, null));
+      if (status === 'SUBSCRIBED') { await realtimeChannel.track(toRacer(profile, null)); syncHostControls(); }
     });
 }
 async function toggleReadyState() {
@@ -380,7 +413,7 @@ function renderWaitingPlayers(members) {
   }).join('');
 }
 async function startHostedRoom(fillBots) {
-  if (!activeRoom || !realtimeChannel || !isHost) return;
+  if (!activeRoom || !realtimeChannel || !amHost()) return;
   stopCountdown();
   let members = Object.values(realtimeChannel.presenceState()).flat();
   if (members.length < 2 && !fillBots) { haptic('warning'); notify('Butuh minimal 2 pemain. Undang teman atau tekan "Isi Bot & Mulai".', 'bad'); return; }
@@ -407,7 +440,7 @@ export async function leaveRoom() {
   stopCountdown();
   const supabase = getSupabase();
   if (realtimeChannel && supabase) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
-  if (activeRoom && isHost && supabase) { try { await supabase.from('rooms').update({ status: 'closed' }).eq('id', activeRoom.id); } catch { /* noop */ } }
+  if (activeRoom && amHost() && supabase) { try { await supabase.from('rooms').update({ status: 'closed' }).eq('id', activeRoom.id); } catch { /* noop */ } }
   activeRoom = null; isHost = false;
   document.getElementById('room-waiting-panel')?.classList.add('hidden');
   document.getElementById('evolution-guide-panel')?.classList.remove('hidden');

@@ -1,7 +1,7 @@
 // js/games/arcade-core.js
 // ============================================================================
-// BattleEgg Portal - Shared pseudo-3D arcade engine (single rAF, HUD, FX, SFX)
-// RNG gameplay terpisah dari RNG partikel; difficulty & restart terkunci saat race.
+// BattleEgg Portal - Shared pseudo-3D arcade engine.
+// FIX: shade() precedence bug (biru sebelumnya salah hitung) + roundRect helper.
 // ============================================================================
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -20,8 +20,21 @@ export function mulberry32(seedInput) {
 }
 export function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
-  const r = clamp((n >> 16) + amt, 0, 255), g = clamp((n >> 8) + amt, 0, 255), b = clamp(n & 255 + amt, 0, 255);
+  const r = clamp((n >> 16) + amt, 0, 255);
+  const g = clamp(((n >> 8) & 255) + amt, 0, 255);
+  const b = clamp((n & 255) + amt, 0, 255);
   return `rgb(${r},${g},${b})`;
+}
+export function roundRectPath(c, x, y, w, h, r) {
+  c.beginPath();
+  if (typeof c.roundRect === 'function') { c.roundRect(x, y, w, h, r); return; }
+  const rr = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + rr, y);
+  c.arcTo(x + w, y, x + w, y + h, rr);
+  c.arcTo(x + w, y + h, x, y + h, rr);
+  c.arcTo(x, y + h, x, y, rr);
+  c.arcTo(x, y, x + w, y, rr);
+  c.closePath();
 }
 export function ensureArcadeStyles() {
   if (document.querySelector('link[data-arcade-css]')) return;
