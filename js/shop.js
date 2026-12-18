@@ -1,17 +1,16 @@
 // js/shop.js
 // ============================================================================
-// BattleEgg Portal - Toko Kosmetik. Copy attack_fx diambil dari tuning FX
-// (satu sumber kebenaran durasi/efek), pembelian via RPC, top-up via Stars.
+// BattleEgg Portal - Toko Kosmetik + tab Jalur Pet (pengganti jalur tunggal).
 // ============================================================================
 import { COSMETIC_CATALOG, EGG_SKINS } from './config.js';
 import { getCurrentProfile, getInventory, updateProfileStats, isServerProfile } from './auth.js';
-import { getEggSVG } from './assets/eggs.js';
 import { getCardBackSVG } from './assets/cards.js';
 import { haptic } from './telegram.js';
 import { notify } from './server-status.js';
 import { purchaseItem } from './economy.js';
 import { buyPack, starsSupported, PACKS } from './stars.js';
 import { FX } from './tuning.js';
+import { PET_CATALOG, eggSVG, myPath } from './pet.js';
 
 let activeCat = 'egg_skin';
 let onChangeCb = null;
@@ -25,10 +24,24 @@ const FX_PREVIEW = {
 };
 const descFor = (item) => (item.category === 'attack_fx' ? (FX[item.id]?.desc || item.description) : item.description);
 
+function ensurePetTab() {
+  const tabRow = document.querySelector('.shop-tab')?.parentElement;
+  if (!tabRow || tabRow.querySelector('[data-cat="pet_path"]')) return;
+  const b = document.createElement('button');
+  b.className = 'shop-tab'; b.dataset.cat = 'pet_path'; b.textContent = '🐾 Jalur Pet';
+  b.addEventListener('click', () => {
+    activeCat = 'pet_path';
+    document.querySelectorAll('.shop-tab').forEach((t) => t.classList.toggle('active', t === b));
+    haptic('select'); renderShop();
+  });
+  tabRow.appendChild(b);
+}
+
 export function initShop(onChange) {
   onChangeCb = onChange;
   if (bound) return;
   bound = true;
+  ensurePetTab();
   const shop = document.getElementById('modal-shop');
   const topup = document.getElementById('modal-topup');
   if (!shop) return;
@@ -54,8 +67,7 @@ export function initShop(onChange) {
     const p = getCurrentProfile();
     const label = document.getElementById('topup-gems');
     if (label) label.textContent = p?.gems ?? 0;
-    topup?.classList.remove('hidden');
-    haptic('light');
+    topup?.classList.remove('hidden'); haptic('light');
   };
   document.getElementById('btn-topup')?.addEventListener('click', openTopup);
   document.getElementById('btn-shop-topup')?.addEventListener('click', openTopup);
@@ -85,15 +97,10 @@ export function initShop(onChange) {
 }
 
 function preview(item) {
-  if (item.category === 'egg_skin') {
-    const skin = EGG_SKINS[item.id] || EGG_SKINS.classic;
-    return `<div class="w-16 h-16">${getEggSVG(4, skin.shell, skin.accent)}</div>`;
-  }
+  if (item.category === 'pet_path') return `<div class="w-16 h-16">${eggSVG(4, getCurrentProfile()?.equipped_egg_skin, item.id)}</div>`;
+  if (item.category === 'egg_skin') { const skin = EGG_SKINS[item.id] || EGG_SKINS.classic; return `<div class="w-16 h-16">${eggSVG(4, item.id, myPath())}</div>`; }
   if (item.category === 'card_back') return `<div class="w-12 h-16">${getCardBackSVG(item.id)}</div>`;
-  if (item.category === 'attack_fx') {
-    const fx = FX_PREVIEW[item.id] || FX_PREVIEW.freeze;
-    return `<div class="w-14 h-14 rounded-full border-2 border-slate-800 ${fx.bg} flex items-center justify-center text-3xl">${fx.emoji}</div>`;
-  }
+  if (item.category === 'attack_fx') { const fx = FX_PREVIEW[item.id] || FX_PREVIEW.freeze; return `<div class="w-14 h-14 rounded-full border-2 border-slate-800 ${fx.bg} flex items-center justify-center text-3xl">${fx.emoji}</div>`; }
   return '<div class="w-14 h-14 flex items-center justify-center text-4xl">🛡️</div>';
 }
 
@@ -104,16 +111,15 @@ function renderShop() {
   const gemsLabel = document.getElementById('shop-gems');
   if (gemsLabel) gemsLabel.textContent = profile.gems ?? 0;
   const inventory = getInventory();
-  const items = COSMETIC_CATALOG.filter((i) => i.category === activeCat);
+  const items = activeCat === 'pet_path' ? PET_CATALOG : COSMETIC_CATALOG.filter((i) => i.category === activeCat);
   grid.innerHTML = items.map((item) => {
-    const owned = inventory.includes(item.id);
+    const owned = inventory.includes(item.id) || item.price_gems === 0;
     const equipped = profile[`equipped_${item.category}`] === item.id;
     const shieldActive = item.category === 'shield' && profile.shield_active;
     const affordable = (profile.gems ?? 0) >= item.price_gems;
     let btn;
     if (item.category === 'shield') {
-      btn = shieldActive
-        ? '<button class="cutout-btn px-3 py-2 text-xs bg-emerald-300" disabled>✓ Aktif</button>'
+      btn = shieldActive ? '<button class="cutout-btn px-3 py-2 text-xs bg-emerald-300" disabled>✓ Aktif</button>'
         : `<button data-action="buy" data-id="${item.id}" data-cat="${item.category}" class="cutout-btn px-3 py-2 text-xs ${affordable ? 'bg-amber-300' : 'bg-slate-200 text-slate-400'}">${item.price_gems} 💎</button>`;
     } else if (equipped) {
       btn = '<button class="cutout-btn px-3 py-2 text-xs bg-emerald-300" disabled>✓ Dipakai</button>';
@@ -134,19 +140,17 @@ function renderShop() {
 async function handleAction(action, id, cat) {
   const profile = getCurrentProfile();
   if (!profile) return;
-  const item = COSMETIC_CATALOG.find((i) => i.id === id && i.category === cat);
+  const item = (cat === 'pet_path' ? PET_CATALOG : COSMETIC_CATALOG).find((i) => i.id === id && i.category === cat);
   if (!item) return;
   if (action === 'buy') {
     if ((profile.gems ?? 0) < item.price_gems) { haptic('error'); notify(`💎 Gems kurang. Butuh ${item.price_gems}, punya ${profile.gems ?? 0}.`, 'bad'); return; }
     const res = await purchaseItem(item);
     if (!res.ok) { haptic('error'); notify(res.reason === 'insufficient' ? '💎 Gems kurang.' : 'Pembelian gagal.', 'bad'); return; }
-    haptic('success');
-    notify(cat === 'shield' ? '🛡️ Egg Shield aktif!' : `🎉 ${item.name} dibeli!`, 'good');
+    haptic('success'); notify(cat === 'shield' ? '🛡️ Egg Shield aktif!' : `🎉 ${item.name} dibeli!`, 'good');
   } else if (action === 'equip') {
     await updateProfileStats({ [`equipped_${cat}`]: id });
     haptic('select'); notify(`✓ ${item.name} dipakai!`, 'good');
   }
-  renderShop();
-  onChangeCb?.();
+  renderShop(); onChangeCb?.();
 }
 export function isShopReady() { return isServerProfile(); }

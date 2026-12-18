@@ -1,30 +1,25 @@
 // js/auth.js
 // ============================================================================
-// BattleEgg Portal - Auth Telegram-first + fix web login.
-// Web: coba edge telegram-auth (retry sekali untuk cold-start); bila gagal,
-// fallback anonim TANPA telegram_id (guest) agar tidak rebutan unique index
-// dengan akun Android. Mobile tetap same-account lewat edge.
+// BattleEgg Portal - Auth Telegram-first + ekonomi server + jalur pet.
 // ============================================================================
 import * as CFG from './config.js';
 import { isTelegram, getTelegramUser, initTelegram } from './telegram.js';
 
 const R = () => (typeof window !== 'undefined' && window.BATTLEEGG_RUNTIME) || {};
 const getClient = () => (typeof CFG.getSupabase === 'function' ? CFG.getSupabase() : null);
-
 const CACHE_PROFILE_KEY = 'battleegg_local_profile_v2';
 const CACHE_INVENTORY_KEY = 'battleegg_local_inventory_v2';
 const DEFAULTS = {
   coins: 250, gems: 120, shield_active: false, wins: 0, matches_played: 0,
   equipped_egg_skin: 'classic', equipped_card_back: 'classic', equipped_attack_fx: 'freeze',
+  equipped_pet_path: 'classic',
 };
-const CLIENT_WRITABLE = ['username', 'equipped_egg_skin', 'equipped_card_back', 'equipped_attack_fx'];
+const CLIENT_WRITABLE = ['username', 'equipped_egg_skin', 'equipped_card_back', 'equipped_attack_fx', 'equipped_pet_path'];
 
 let currentProfile = null;
 let currentInventory = ['classic', 'freeze'];
 let serverState = 'idle';
-let lastError = '';
-let lastAdvice = '';
-let lastTitle = '';
+let lastError = ''; let lastAdvice = ''; let lastTitle = '';
 let offlinePractice = false;
 
 export class ServerError extends Error {
@@ -40,9 +35,7 @@ export function getServerAdvice() { return lastAdvice; }
 export function getServerTitle() { return lastTitle; }
 export function isOfflinePractice() { return offlinePractice; }
 export function isTelegramMiniApp() { return isTelegram(); }
-export function isSupabaseConfigured() {
-  return typeof CFG.isSupabaseConfigured === 'function' ? CFG.isSupabaseConfigured() : Boolean(R().configured);
-}
+export function isSupabaseConfigured() { return typeof CFG.isSupabaseConfigured === 'function' ? CFG.isSupabaseConfigured() : Boolean(R().configured); }
 export { getTelegramUser };
 
 export function describeError(err) {
@@ -50,28 +43,20 @@ export function describeError(err) {
   const low = raw.toLowerCase();
   const status = Number(err && err.status) || 0;
   const code = String(err && err.code || '').toLowerCase();
-  if (low.includes('failed to fetch') || low.includes('networkerror') || low.includes('load failed') ||
-      low.includes('err_name_not_resolved') || low.includes('err_internet_disconnected') || (err && err.name === 'TypeError')) {
+  if (low.includes('failed to fetch') || low.includes('networkerror') || low.includes('load failed') || low.includes('err_name_not_resolved') || low.includes('err_internet_disconnected') || (err && err.name === 'TypeError'))
     return { title: 'Server tidak dapat dihubungi', detail: raw, advice: 'Project free-tier mungkin PAUSED — Restore di dashboard; atau internet/ad-block/DNS. Tekan Diagnosis Jaringan.' };
-  }
-  if (code.includes('anonymous_provider_disabled') || (low.includes('anonymous') && (low.includes('disabled') || low.includes('not enabled')))) {
+  if (code.includes('anonymous_provider_disabled') || (low.includes('anonymous') && (low.includes('disabled') || low.includes('not enabled'))))
     return { title: 'Anonymous sign-ins masih OFF', detail: raw, advice: 'Supabase → Authentication → Sign In / Providers → nyalakan "Allow anonymous sign-ins".' };
-  }
-  if (status === 401 || status === 403 || low.includes('invalid api key') || low.includes('invalid jwt') || low.includes('jwt expired')) {
+  if (status === 401 || status === 403 || low.includes('invalid api key') || low.includes('invalid jwt') || low.includes('jwt expired'))
     return { title: 'Anon key ditolak', detail: raw, advice: 'Salin ulang anon public key ke js/credentials.js.' };
-  }
-  if (status === 429 || low.includes('rate limit') || low.includes('too many')) {
+  if (status === 429 || low.includes('rate limit') || low.includes('too many'))
     return { title: 'Terlalu banyak percobaan', detail: raw, advice: 'Tunggu ±1 menit lalu Coba Lagi.' };
-  }
-  if (low.includes('relation') && low.includes('does not exist')) {
-    return { title: 'Tabel/fungsi belum dibuat', detail: raw, advice: 'Jalankan repair_profiles_rooms.sql, economy_authority.sql, fix_profile_bootstrap.sql, fix_telegram_identity.sql.' };
-  }
-  if (code === '23503' || low.includes('foreign key')) {
+  if (low.includes('relation') && low.includes('does not exist'))
+    return { title: 'Tabel/fungsi belum dibuat', detail: raw, advice: 'Jalankan repair_profiles_rooms.sql, economy_authority.sql, fix_profile_bootstrap.sql, fix_telegram_identity.sql, pet_paths.sql.' };
+  if (code === '23503' || low.includes('foreign key'))
     return { title: 'Profil belum terdaftar', detail: raw, advice: 'Jalankan supabase/repair_profiles_rooms.sql lalu masuk ulang.' };
-  }
   return { title: 'Gagal masuk', detail: raw, advice: 'Tekan Coba Lagi. Bila berulang, buka Diagnosis Jaringan.' };
 }
-
 function cacheProfile() {
   try {
     if (currentProfile) localStorage.setItem(CACHE_PROFILE_KEY, JSON.stringify(currentProfile));
@@ -92,11 +77,8 @@ function requireClient() {
   }
   return sb;
 }
-
 export async function initAuth() {
-  offlinePractice = false;
-  setServerState('connecting');
-  initTelegram();
+  offlinePractice = false; setServerState('connecting'); initTelegram();
   if (isTelegram()) {
     const u = getTelegramUser();
     return await loginWithTelegram(window.Telegram.WebApp.initData, u?.username || u?.first_name || 'TG_Egg', u?.id || null);
@@ -106,18 +88,10 @@ export async function initAuth() {
     const { data, error } = await sb.auth.getSession();
     if (error) throw error;
     if (data?.session?.user) return await ensureServerProfile(data.session.user);
-    setServerState('online');
-    return null;
-  } catch (err) {
-    const d = describeError(err);
-    setServerState('error', d.detail, d.advice, d.title);
-    throw new ServerError(d.detail, d.advice, d.title);
-  }
+    setServerState('online'); return null;
+  } catch (err) { const d = describeError(err); setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
 }
-
-async function fetchCatalogIds(sb) {
-  try { const { data } = await sb.from('cosmetic_items').select('id'); return Array.isArray(data) ? data.map((r) => r.id) : null; } catch { return null; }
-}
+async function fetchCatalogIds(sb) { try { const { data } = await sb.from('cosmetic_items').select('id'); return Array.isArray(data) ? data.map((r) => r.id) : null; } catch { return null; } }
 function identitySeed(user, extra = {}) {
   return {
     id: user.id,
@@ -129,17 +103,9 @@ function identitySeed(user, extra = {}) {
 async function insertProfileVerified(sb, seed) {
   try { const { data, error } = await sb.rpc('ensure_my_profile'); if (!error && data && data.id) return data; } catch { /* noop */ }
   const { error: insErr } = await sb.from('profiles').insert(seed);
-  if (insErr && insErr.code !== '23505') {
-    const d = describeError(insErr);
-    setServerState('error', d.detail, d.advice, d.title);
-    throw new ServerError(d.detail, d.advice, d.title);
-  }
+  if (insErr && insErr.code !== '23505') { const d = describeError(insErr); setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
   const { data: verified, error: verErr } = await sb.from('profiles').select('*').eq('id', seed.id).maybeSingle();
-  if (verErr || !verified) {
-    const advice = 'Baris profil tidak terbentuk. Jalankan supabase/fix_telegram_identity.sql di SQL Editor.';
-    setServerState('error', 'Profil tidak terbentuk', advice, 'Profil belum siap');
-    throw new ServerError('Profil tidak terbentuk', advice, 'Profil belum siap');
-  }
+  if (verErr || !verified) { const advice = 'Baris profil tidak terbentuk. Jalankan supabase/fix_telegram_identity.sql di SQL Editor.'; setServerState('error', 'Profil tidak terbentuk', advice, 'Profil belum siap'); throw new ServerError('Profil tidak terbentuk', advice, 'Profil belum siap'); }
   return verified;
 }
 async function ensureServerProfile(user, extra = {}) {
@@ -147,25 +113,17 @@ async function ensureServerProfile(user, extra = {}) {
   let { data: profile, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (error) { const d = describeError(error); setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
   if (!profile) profile = await insertProfileVerified(sb, identitySeed(user, extra));
-  else if (extra.telegram_id && !profile.telegram_id) {
-    await sb.from('profiles').update({ telegram_id: extra.telegram_id }).eq('id', user.id);
-    profile.telegram_id = extra.telegram_id;
-  }
+  else if (extra.telegram_id && !profile.telegram_id) { await sb.from('profiles').update({ telegram_id: extra.telegram_id }).eq('id', user.id); profile.telegram_id = extra.telegram_id; }
   currentProfile = { ...DEFAULTS, ...profile };
   offlinePractice = false;
   const catalog = await fetchCatalogIds(sb);
   const defaults = ['classic', 'freeze'].filter((id) => !catalog || catalog.includes(id));
   const { data: inv } = await sb.from('user_inventory').select('item_id').eq('user_id', user.id);
   if (inv && inv.length) currentInventory = inv.map((r) => r.item_id);
-  else {
-    currentInventory = defaults;
-    if (defaults.length) await sb.from('user_inventory').upsert(defaults.map((item_id) => ({ user_id: user.id, item_id })), { onConflict: 'user_id,item_id', ignoreDuplicates: true });
-  }
-  cacheProfile();
-  setServerState('online');
+  else { currentInventory = defaults; if (defaults.length) await sb.from('user_inventory').upsert(defaults.map((item_id) => ({ user_id: user.id, item_id })), { onConflict: 'user_id,item_id', ignoreDuplicates: true }); }
+  cacheProfile(); setServerState('online');
   return currentProfile;
 }
-
 export async function ensureProfileRow(profile = currentProfile) {
   const sb = getClient();
   if (!sb || !profile || String(profile.id).startsWith('local-')) return false;
@@ -178,7 +136,6 @@ export async function ensureProfileRow(profile = currentProfile) {
   const { data: verified } = await sb.from('profiles').select('id').eq('id', profile.id).maybeSingle();
   return Boolean(verified?.id);
 }
-
 async function invokeTelegramAuth(sb, initData) {
   const { data, error } = await sb.functions.invoke('telegram-auth', { body: { initData } });
   if (error || !data?.session?.access_token) return null;
@@ -187,48 +144,26 @@ async function invokeTelegramAuth(sb, initData) {
   const { data: userData } = await sb.auth.getUser();
   return userData?.user || null;
 }
-
 export async function loginWithTelegram(initData, displayName, telegramId) {
   const sb = requireClient();
-  //_primary: edge telegram-auth (same-account). Retry sekali untuk cold-start web.
   for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const user = await invokeTelegramAuth(sb, initData);
-      if (user) return await ensureServerProfile(user, { username: displayName, auth_provider: 'telegram', telegram_id: telegramId });
-    } catch (err) {
-      const d = describeError(err);
-      if (d.title === 'Server tidak dapat dihubungi') { setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
-      console.warn('telegram-auth attempt', attempt, 'gagal:', err);
-    }
+    try { const user = await invokeTelegramAuth(sb, initData); if (user) return await ensureServerProfile(user, { username: displayName, auth_provider: 'telegram', telegram_id: telegramId }); }
+    catch (err) { const d = describeError(err); if (d.title === 'Server tidak dapat dihubungi') { setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); } }
   }
-  // Fallback web: sesi yang ada, atau anonim TANPA telegram_id (guest) agar
-  // tidak rebutan unique index telegram_id dengan akun Android.
   const { data: sessionData } = await sb.auth.getSession();
   if (sessionData?.session?.user) return await ensureServerProfile(sessionData.session.user);
   const { data, error } = await sb.auth.signInAnonymously({ options: { data: { username: displayName, auth_provider: 'guest' } } });
-  if (error || !data?.user) {
-    const d = describeError(error || new Error('Tidak ada user'));
-    setServerState('error', d.detail, d.advice, d.title);
-    throw new ServerError(d.detail, d.advice, d.title);
-  }
+  if (error || !data?.user) { const d = describeError(error || new Error('Tidak ada user')); setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
   return await ensureServerProfile(data.user);
 }
-
 export async function loginAsGuest() {
-  const sb = requireClient();
-  setServerState('connecting');
+  const sb = requireClient(); setServerState('connecting');
   const { data, error } = await sb.auth.signInAnonymously({ options: { data: { username: 'Guest_' + Math.floor(1000 + Math.random() * 9000), auth_provider: 'guest' } } });
-  if (error || !data?.user) {
-    const d = describeError(error || new Error('Tidak ada user'));
-    setServerState('error', d.detail, d.advice, d.title);
-    throw new ServerError(d.detail, d.advice, d.title);
-  }
+  if (error || !data?.user) { const d = describeError(error || new Error('Tidak ada user')); setServerState('error', d.detail, d.advice, d.title); throw new ServerError(d.detail, d.advice, d.title); }
   return await ensureServerProfile(data.user);
 }
-
 export function startOfflinePractice() {
-  offlinePractice = true;
-  currentInventory = loadCachedInventory();
+  offlinePractice = true; currentInventory = loadCachedInventory();
   currentProfile = { id: 'local-' + Math.random().toString(36).slice(2, 10), username: 'Latihan_' + Math.floor(100 + Math.random() * 900), auth_provider: 'offline', telegram_id: getTelegramUser()?.id || null, ...DEFAULTS };
   cacheProfile();
   setServerState('offline', 'Server tidak terjangkau — mode latihan lokal aktif.', 'Progres latihan tidak disimpan ke server dan room multiplayer ditutup sampai server pulih.', 'Latihan Offline');
