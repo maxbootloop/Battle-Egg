@@ -1,9 +1,12 @@
 // js/lobby.js
 // ============================================================================
 // BattleEgg Portal - Lobby & Room + Social.
-// FIX: tombol "Start Game!" & "Isi Bot & Mulai" kini dijamin muncul untuk host
-// (dihitung ulang dari room.host_id vs profil, disinkronkan tiap presence sync,
-// dan disuntik ke DOM bila markup lama tidak memilikinya).
+// FIX akar masalah "balon tidak bisa mulai / tombol start & add bot hilang":
+// quickMatch sebelumnya men-join room WAITING yang sudah ditinggalkan hostnya
+// (room basi), sehingga joiner terkunci "Menunggu host…" selamanya.
+// Kini: (1) quickMatch hanya join room yang masih segar (<90 detik);
+//       (2) bila host tidak hadir dan kita sendirian, kita boleh mulai
+//           (Start Game! / Isi Bot & Mulai muncul) sebagai pengambil-alih meja.
 // ============================================================================
 import { getSupabase, EGG_SKINS, BET_TIERS } from './config.js';
 import { getCurrentProfile, ensureProfileRow, isServerProfile } from './auth.js';
@@ -26,8 +29,10 @@ let countdownTimer = null;
 let countdownLeft = 0;
 let lastChatAt = 0;
 let socialBound = false;
+let lastMembers = [];
 
 const MATCH_WAIT_SEC = 8;
+const ROOM_FRESH_MS = 90000;
 const CHAT_MAX = 40;
 const REPAIR_HINT = 'Jalankan supabase/repair_profiles_rooms.sql di Supabase SQL Editor (sekali), lalu masuk ulang.';
 
@@ -42,10 +47,18 @@ function amHost() {
   const p = getCurrentProfile();
   return Boolean(activeRoom && p && activeRoom.host_id === p.id);
 }
+function hostPresent() {
+  return lastMembers.some((m) => m.id === activeRoom?.host_id);
+}
+function canStart() {
+  if (amHost()) return true;
+  // Pengambil-alih: host tidak hadir dan kita sendirian di meja.
+  return lastMembers.length <= 1 && !hostPresent();
+}
 
 function syncHostControls() {
-  const host = amHost();
-  isHost = host;
+  isHost = amHost();
+  const allow = canStart();
   const readyBtn = document.getElementById('btn-toggle-ready');
   const row = readyBtn?.parentElement;
   let start = document.getElementById('btn-start-room');
@@ -67,8 +80,9 @@ function syncHostControls() {
     fill.addEventListener('click', () => startHostedRoom(true));
     row.insertBefore(fill, leave || null);
   }
-  start?.classList.toggle('hidden', !host);
-  fill?.classList.toggle('hidden', !host);
+  start?.classList.toggle('hidden', !allow);
+  fill?.classList.toggle('hidden', !allow);
+  if (start) start.title = amHost() ? 'Mulai sebagai host' : 'Host tidak hadir — ambil alih meja';
 }
 
 export function initLobby({ onMatchStart, onRealtimeEvent }) {
@@ -267,9 +281,11 @@ async function quickMatch() {
   try {
     const verified = await requireVerifiedProfile();
     if (!verified) return;
+    const freshSince = new Date(Date.now() - ROOM_FRESH_MS).toISOString();
     const { data: rooms } = await sb.from('rooms').select('*')
       .eq('status', 'waiting').eq('game_type', selectedGame).eq('mode', selectedMode)
-      .eq('bet_amount', tier.betAmount).order('created_at', { ascending: false }).limit(1);
+      .eq('bet_amount', tier.betAmount).gte('created_at', freshSince)
+      .order('created_at', { ascending: false }).limit(1);
     if (rooms && rooms.length) { await joinRoom(rooms[0]); notify(`🌐 Digabungkan ke meja ${rooms[0].code} (${tier.betAmount} 🪙). Menunggu host…`, 'good'); }
     else await createRoom(true);
   } catch (err) { notify('Gagal mencari lawan: ' + (err?.message || err), 'bad'); }
@@ -340,6 +356,7 @@ async function joinRoom(room) {
   const profile = getCurrentProfile();
   isHost = room.host_id === profile.id;
   isReady = true;
+  lastMembers = [];
   const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
   haptic('success');
   enterWaitingRoom({ ...room, botDifficulty: tier.id });
@@ -366,7 +383,11 @@ function subscribeRoomChannel(room) {
   if (realtimeChannel) supabase.removeChannel(realtimeChannel);
   realtimeChannel = supabase.channel(`room:${room.code}`, { config: { presence: { key: profile.id } } });
   realtimeChannel
-    .on('presence', { event: 'sync' }, () => { renderWaitingPlayers(Object.values(realtimeChannel.presenceState()).flat()); syncHostControls(); })
+    .on('presence', { event: 'sync' }, () => {
+      lastMembers = Object.values(realtimeChannel.presenceState()).flat();
+      renderWaitingPlayers(lastMembers);
+      syncHostControls();
+    })
     .on('broadcast', { event: 'game_start' }, ({ payload }) => { stopCountdown(); onMatchStartCallback?.(payload); })
     .on('broadcast', { event: 'progress_update' }, ({ payload }) => onRealtimeEventCallback?.('progress_update', payload))
     .on('broadcast', { event: 'player_attack' }, ({ payload }) => onRealtimeEventCallback?.('player_attack', payload))
@@ -413,9 +434,10 @@ function renderWaitingPlayers(members) {
   }).join('');
 }
 async function startHostedRoom(fillBots) {
-  if (!activeRoom || !realtimeChannel || !amHost()) return;
+  if (!activeRoom || !realtimeChannel || !canStart()) return;
   stopCountdown();
   let members = Object.values(realtimeChannel.presenceState()).flat();
+  lastMembers = members;
   if (members.length < 2 && !fillBots) { haptic('warning'); notify('Butuh minimal 2 pemain. Undang teman atau tekan "Isi Bot & Mulai".', 'bad'); return; }
   const tier = BET_TIERS[selectedTier] || BET_TIERS.easy;
   const stake = activeRoom.bet_amount ?? tier.betAmount;
@@ -431,7 +453,7 @@ async function startHostedRoom(fillBots) {
     betAmount: stake, botDifficulty: activeRoom.botDifficulty || tier.id,
     seed: Math.floor(Math.random() * 1000000), players,
   };
-  try { await getSupabase()?.from('rooms').update({ status: 'playing' }).eq('id', activeRoom.id); } catch { /* noop */ }
+  if (amHost()) { try { await getSupabase()?.from('rooms').update({ status: 'playing' }).eq('id', activeRoom.id); } catch { /* noop */ } }
   haptic('medium');
   await realtimeChannel.send({ type: 'broadcast', event: 'game_start', payload });
   onMatchStartCallback?.(payload);
@@ -441,7 +463,7 @@ export async function leaveRoom() {
   const supabase = getSupabase();
   if (realtimeChannel && supabase) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
   if (activeRoom && amHost() && supabase) { try { await supabase.from('rooms').update({ status: 'closed' }).eq('id', activeRoom.id); } catch { /* noop */ } }
-  activeRoom = null; isHost = false;
+  activeRoom = null; isHost = false; lastMembers = [];
   document.getElementById('room-waiting-panel')?.classList.add('hidden');
   document.getElementById('evolution-guide-panel')?.classList.remove('hidden');
 }
