@@ -4,6 +4,8 @@
 // FIX: keluar dari arena tidak lagi melakukan refreshProfile buta yang menarik
 // saldo lokal kembali ke nilai server lama (penyebab "kembali ke 255").
 // Refresh hanya terjadi bila forfeit benar-benar tertulis di server.
+// FIX v2: exitArenaToLobby tidak lagi double-refresh — forfeitBet() sudah
+// memanggil refreshProfile() saat server mengonfirmasi.
 // ============================================================================
 import { initAuth, isTelegramMiniApp, loginWithGoogle, loginAsGuest, logout, getCurrentProfile, updateProfileStats, retryConnection, startOfflinePractice, isOfflinePractice, refreshProfile } from './auth.js';
 import * as CFG from './config.js';
@@ -239,8 +241,9 @@ async function exitArenaToLobby() {
   document.getElementById('modal-result')?.classList.add('hidden'); document.getElementById('modal-evolution')?.classList.add('hidden');
   leaveRoom();
   if (unfinished && key) {
-    const f = await forfeitBet(key);
-    if (f?.refreshed) await refreshProfile();
+    // FIX v2: forfeitBet() sudah memanggil refreshProfile() hanya jika RPC
+    // forfeit_bet benar-benar sukses. Tidak perlu refresh ganda di sini.
+    await forfeitBet(key);
     notify('🏳️ Keluar mid-match: taruhan hangus.', 'gold');
   }
   currentMatch = null;

@@ -1,6 +1,11 @@
 // js/auth.js
 // ============================================================================
 // BattleEgg Portal - Auth Telegram-first + ekonomi server + jalur pet.
+// FIX "koin kembali ke 255":
+//  - refreshProfile kini mempertahankan coins/gems lokal saat ada settlement
+//    pending (belum confirmed server) atau saat ekonomi sedang local-only.
+//  - Ekspor markCoinsPending/clearPendingCoins + markEconomyLocalOnly supaya
+//    economy.js bisa memberi tahu lapisan auth tanpa import melingkar.
 // ============================================================================
 import * as CFG from './config.js';
 import { isTelegram, getTelegramUser, initTelegram } from './telegram.js';
@@ -21,6 +26,22 @@ let currentInventory = ['classic', 'freeze'];
 let serverState = 'idle';
 let lastError = ''; let lastAdvice = ''; let lastTitle = '';
 let offlinePractice = false;
+
+// ---- Guard ekonomi (dipakai economy.js lewat helper di bawah) ----
+let localOnlyEconomy = false;      // true = RPC ekonomi hilang/rusak di sesi ini
+let pendingCoinFloor  = 0;         // saldo lokal yang belum confirmed server
+let pendingCoinUntil  = 0;         // TTL pending (ms epoch)
+
+export function markEconomyLocalOnly() { localOnlyEconomy = true; }
+export function clearEconomyLocalOnly() { localOnlyEconomy = false; }
+export function isEconomyLocalOnly() { return localOnlyEconomy; }
+
+export function markCoinsPending(floorValue, ttlMs = 60000) {
+  if (typeof floorValue !== 'number' || !isFinite(floorValue)) return;
+  pendingCoinFloor = Math.max(pendingCoinFloor, floorValue);
+  pendingCoinUntil = Date.now() + ttlMs;
+}
+export function clearPendingCoins() { pendingCoinFloor = 0; pendingCoinUntil = 0; }
 
 export class ServerError extends Error {
   constructor(message, hint = '', title = '') { super(message); this.name = 'ServerError'; this.hint = hint; this.title = title; }
@@ -116,6 +137,8 @@ async function ensureServerProfile(user, extra = {}) {
   else if (extra.telegram_id && !profile.telegram_id) { await sb.from('profiles').update({ telegram_id: extra.telegram_id }).eq('id', user.id); profile.telegram_id = extra.telegram_id; }
   currentProfile = { ...DEFAULTS, ...profile };
   offlinePractice = false;
+  // Setelah login baru, reset guard supaya sesi mulai bersih.
+  clearPendingCoins(); clearEconomyLocalOnly();
   const catalog = await fetchCatalogIds(sb);
   const defaults = ['classic', 'freeze'].filter((id) => !catalog || catalog.includes(id));
   const { data: inv } = await sb.from('user_inventory').select('item_id').eq('user_id', user.id);
@@ -179,18 +202,65 @@ export async function logout() {
   if (sb) { try { await sb.auth.signOut(); } catch { /* noop */ } }
   try { localStorage.removeItem(CACHE_PROFILE_KEY); localStorage.removeItem(CACHE_INVENTORY_KEY); } catch { /* noop */ }
   currentProfile = null; currentInventory = ['classic', 'freeze']; offlinePractice = false; setServerState('online');
+  clearPendingCoins(); clearEconomyLocalOnly();
 }
 export function getCurrentProfile() { return currentProfile; }
 export function getInventory() { return currentInventory; }
 export function isServerProfile() { return Boolean(currentProfile && !String(currentProfile.id).startsWith('local-')); }
 export function setLocalBalances(patch) { if (!currentProfile) return null; currentProfile = { ...currentProfile, ...patch }; cacheProfile(); return currentProfile; }
+
+// ---------------------------------------------------------------------------
+// refreshProfile — GUARD INTI anti "kembali ke 255".
+// Aturan:
+//  1. Kalau ekonomi sedang local-only (RPC hilang/rusak sesi ini),
+//     JANGAN pernah timpa coins/gems dari server.
+//  2. Kalau ada settlement lokal yang belum confirmed (pending) dan saldo
+//     lokal != server, JANGAN timpa coins/gems. Field lain tetap di-merge.
+//  3. Jika pending dan server sudah sama dengan lokal → clear pending, merge.
+//  4. Jika tidak ada pending/localOnly → merge normal seperti biasa.
+// ---------------------------------------------------------------------------
 export async function refreshProfile() {
   const sb = getClient();
   if (!sb || !currentProfile || String(currentProfile.id).startsWith('local-')) return currentProfile;
   const { data } = await sb.from('profiles').select('*').eq('id', currentProfile.id).maybeSingle();
-  if (data) { currentProfile = { ...DEFAULTS, ...data }; cacheProfile(); }
+  if (!data) return currentProfile;
+
+  const now        = Date.now();
+  const isPending  = now < pendingCoinUntil;
+  const localCoins = Number(currentProfile.coins) || 0;
+  const serverCoins = Number(data.coins) || 0;
+  const localGems  = Number(currentProfile.gems) || 0;
+  const serverGems = Number(data.gems) || 0;
+
+  const diverged   = (localCoins !== serverCoins) || (localGems !== serverGems);
+  const skipCoins  = localOnlyEconomy || (isPending && diverged);
+
+  if (skipCoins) {
+    console.warn('[auth] refreshProfile: skip coin/gem overwrite (guard aktif)', {
+      localOnlyEconomy, isPending, localCoins, serverCoins, localGems, serverGems,
+      pendingFloor: pendingCoinFloor, ttlLeftMs: Math.max(0, pendingCoinUntil - now),
+    });
+    currentProfile = {
+      ...DEFAULTS, ...data,
+      coins: currentProfile.coins,
+      gems:  currentProfile.gems,
+    };
+    cacheProfile();
+    return currentProfile;
+  }
+
+  // Kalau pending sudah sinkron dengan server → bersihkan flag.
+  if (isPending && !diverged) {
+    clearPendingCoins();
+    // Kalau server sudah sinkron & reliable, keluar dari local-only.
+    if (localOnlyEconomy && serverCoins >= pendingCoinFloor) clearEconomyLocalOnly();
+  }
+
+  currentProfile = { ...DEFAULTS, ...data };
+  cacheProfile();
   return currentProfile;
 }
+
 export async function addInventoryItem(itemId) {
   if (!currentInventory.includes(itemId)) { currentInventory.push(itemId); cacheProfile(); }
   const sb = getClient();

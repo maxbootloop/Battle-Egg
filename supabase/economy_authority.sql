@@ -4,6 +4,13 @@
 -- Koin/gems/wins/shield hanya boleh diubah oleh fungsi SECURITY DEFINER.
 -- Escrow taruhan dipasang di awal, diselesaikan di akhir (idempotent).
 -- Jalankan sekali di Supabase SQL Editor. Idempotent.
+--
+-- FIX v2:
+--  - Grant UPDATE kolom `equipped_pet_path` (sebelumnya tertinggal dari
+--    CLIENT_WRITABLE di js/auth.js, sehingga update pet path gagal diam-diam).
+--  - settle_bet_match(): kalau escrow sudah settled tapi `result` NULL (sisa
+--    versi lama), JANGAN kembalikan NULL — kembalikan jsonb ok:true supaya
+--    klien tidak jatuh ke jalur apply_match_result/local.
 -- ============================================================================
 create extension if not exists pgcrypto;
 
@@ -27,7 +34,7 @@ grant select on public.match_escrow to authenticated;
 
 -- Kunci kolom ekonomi dari klien; hanya kosmetik/username yang boleh ditulis.
 revoke update on public.profiles from authenticated;
-grant update (username, equipped_egg_skin, equipped_card_back, equipped_attack_fx)
+grant update (username, equipped_egg_skin, equipped_card_back, equipped_attack_fx, equipped_pet_path)
   on public.profiles to authenticated;
 revoke insert on public.profiles from authenticated;
 grant insert (id, username, auth_provider, telegram_id) on public.profiles to authenticated;
@@ -67,7 +74,23 @@ declare
 begin
   if v_uid is null then return jsonb_build_object('ok', false, 'reason', 'no_auth'); end if;
   select * into v_esc from match_escrow where user_id = v_uid and match_key = p_match_key;
-  if found and v_esc.settled then return v_esc.result; end if;
+
+  -- FIX v2: escrow sudah settled → kembalikan result. Kalau result NULL
+  -- (misal sisa versi lama), jangan return null — bangun payload ok:true
+  -- supaya klien tidak jatuh ke jalur fallback/local.
+  if found and v_esc.settled then
+    if v_esc.result is not null then
+      return v_esc.result;
+    end if;
+    select coins, gems into v_coins, v_gems from profiles where id = v_uid;
+    return jsonb_build_object(
+      'ok', true, 'coin_delta', 0, 'gems_delta', 0,
+      'new_coins', coalesce(v_coins, 0), 'new_gems', coalesce(v_gems, 0),
+      'old_stage', 1, 'new_stage', 1, 'evolution_status', 'same',
+      'shield_active', false, 'already_settled', true
+    );
+  end if;
+
   v_amount := coalesce(v_esc.amount, p_bet);
 
   select coins, gems, shield_active, wins, matches_played
@@ -128,7 +151,9 @@ declare v_uid uuid := auth.uid(); v_esc match_escrow%rowtype; v_coins integer; v
 begin
   if v_uid is null then return jsonb_build_object('ok', false); end if;
   select * into v_esc from match_escrow where user_id = v_uid and match_key = p_match_key;
-  if not found or v_esc.settled then return coalesce(v_esc.result, jsonb_build_object('ok', true)); end if;
+  if not found or v_esc.settled then
+    return coalesce(v_esc.result, jsonb_build_object('ok', true));
+  end if;
   select coins, gems, shield_active, wins, matches_played into v_coins, v_gems, v_shield, v_wins, v_m
     from profiles where id = v_uid for update;
   update profiles set matches_played = v_m + 1 where id = v_uid;

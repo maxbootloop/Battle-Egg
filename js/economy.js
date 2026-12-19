@@ -1,16 +1,25 @@
 // js/economy.js
 // ============================================================================
-// BattleEgg Portal - Adapter ekonomi (FIX: koin mengembang + evolusi berulang
-// + saldo mental ke nilai server).
-// Akar bug: place_bet (server) jalan tapi settle/apply TIDAK, sehingga saldo
-// server & lokal bercabang; refreshProfile lalu menarik kembali ke nilai server.
-// Kini ada deteksi mode: SERVER (RPC lengkap) atau LOCAL-only (RPC hilang).
-// Pada LOCAL-only semua perhitungan konsisten di klien dan TIDAK ada refresh
-// yang menimpa, sehingga koin tidak "kembali ke 255" dan evolusi hanya muncul
-// saat benar-benar melewati ambang stage.
+// BattleEgg Portal - Adapter ekonomi (FIX "koin kembali ke 255").
+//
+// Perubahan kunci dibanding versi sebelumnya:
+//  A. RPC error yang BUKAN "missing function" tidak lagi silent-fallthrough
+//     → di-log keras (console.error) dan tidak memicu refreshProfile yang
+//     menarik saldo stale.
+//  B. Setiap settlement lokal (server gagal) menandai pending lewat
+//     markCoinsPending(), sehingga refreshProfile TIDAK menimpa coins/gems
+//     sampai server benar-benar sinkron (atau TTL habis).
+//  C. Setiap kali RPC settlement/forfeit berhasil, clearPendingCoins()
+//     dipanggil supaya refreshProfile kembali normal.
+//  D. markLocalOnly() juga memanggil markEconomyLocalOnly() di auth.js,
+//     sehingga refreshProfile mempertahankan saldo lokal di seluruh sesi.
+//  E. forfeitBet() tidak lagi refreshProfile pada RPC error non-missing-fn.
 // ============================================================================
 import { getSupabase } from './config.js';
-import { getCurrentProfile, setLocalBalances, refreshProfile, addInventoryItem } from './auth.js';
+import {
+  getCurrentProfile, setLocalBalances, refreshProfile, addInventoryItem,
+  markCoinsPending, clearPendingCoins, markEconomyLocalOnly, clearEconomyLocalOnly,
+} from './auth.js';
 import { getEvolutionInfo } from './egg.js';
 import { notify } from './server-status.js';
 
@@ -26,11 +35,17 @@ function isMissingFn(err) {
 function markLocalOnly() {
   if (serverEconomy !== false) {
     serverEconomy = false;
+    // Beritahu lapisan auth supaya refreshProfile tidak menimpa saldo lokal.
+    markEconomyLocalOnly();
     if (!warnedLocal) {
       warnedLocal = true;
       notify('⚙️ RPC ekonomi belum ada di server — pakai mode lokal sesi ini. Jalankan supabase/fix_settlement.sql agar permanen.', 'gold');
     }
   }
+}
+function markServerOk() {
+  serverEconomy = true;
+  clearEconomyLocalOnly();
 }
 
 function localSettle({ profile, betAmount, placement, totalPlayers, mode, isWinningTeam }) {
@@ -67,12 +82,31 @@ export async function placeBet(matchKey, amount) {
     if (sb && profile && !String(profile.id).startsWith('local-')) {
       try {
         const { data, error } = await sb.rpc('place_bet', { p_match_key: matchKey, p_amount: amount });
-        if (error && isMissingFn(error)) { markLocalOnly(); }
-        else if (!error && data?.ok) { setLocalBalances({ coins: data.coins }); serverEconomy = true; return { ok: true }; }
-        else if (!error && data && !data.ok) { return { ok: false, reason: data.reason }; }
-      } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+        if (error) {
+          if (isMissingFn(error)) {
+            markLocalOnly();
+          } else {
+            // FIX: jangan silent — log detail.
+            console.error('[economy] place_bet RPC error (non-missing-fn):', error);
+          }
+        } else if (data?.ok) {
+          markServerOk();
+          setLocalBalances({ coins: data.coins });
+          return { ok: true };
+        } else if (data && data.ok === false) {
+          return { ok: false, reason: data.reason };
+        } else {
+          console.error('[economy] place_bet: respons tidak dikenal', data);
+        }
+      } catch (e) {
+        if (isMissingFn(e)) markLocalOnly();
+        else console.error('[economy] place_bet throw:', e);
+      }
     }
   }
+  // Fallback lokal — TIDAK mark pending: taruhan menurunkan saldo, bukan
+  // mengklaim kemenangan. Kalau server benar-benar mati, markLocalOnly() di
+  // atas sudah melindungi refreshProfile.
   if (profile) setLocalBalances({ coins: Math.max(0, (profile.coins ?? 250) - amount) });
   return { ok: true, local: true };
 }
@@ -80,6 +114,7 @@ export async function placeBet(matchKey, amount) {
 export async function settleMatch({ matchKey, placement, totalPlayers, mode, isWinningTeam, betAmount }) {
   const profile = getCurrentProfile();
   const sb = serverEconomy === false ? null : getSupabase();
+  let serverFailed = false;
 
   // ---- Jalur SERVER: settle_bet_match ----
   if (sb && profile && !String(profile.id).startsWith('local-')) {
@@ -88,9 +123,15 @@ export async function settleMatch({ matchKey, placement, totalPlayers, mode, isW
         p_match_key: matchKey, p_placement: placement, p_total: totalPlayers,
         p_mode: mode, p_is_win_team: Boolean(isWinningTeam), p_bet: betAmount,
       });
-      if (error && isMissingFn(error)) markLocalOnly();
-      else if (!error && data?.ok) {
-        serverEconomy = true;
+      if (error) {
+        if (isMissingFn(error)) {
+          markLocalOnly();
+        } else {
+          serverFailed = true;
+          console.error('[economy] settle_bet_match RPC error (non-missing-fn):', error);
+        }
+      } else if (data?.ok) {
+        markServerOk();
         const result = {
           coinDelta: data.coin_delta ?? 0, gemsDelta: data.gems_delta ?? 0,
           newCoins: data.new_coins, newGems: data.new_gems,
@@ -100,10 +141,18 @@ export async function settleMatch({ matchKey, placement, totalPlayers, mode, isW
           shieldActive: Boolean(data.shield_active),
         };
         setLocalBalances({ coins: result.newCoins, gems: result.newGems, shield_active: result.shieldActive });
+        clearPendingCoins();
         await refreshProfile();
         return result;
+      } else {
+        // data valid tapi bukan ok (mis. 'already' tanpa field ok?)
+        console.error('[economy] settle_bet_match: respons tidak dikenal', data);
+        serverFailed = true;
       }
-    } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+    } catch (e) {
+      if (isMissingFn(e)) markLocalOnly();
+      else { serverFailed = true; console.error('[economy] settle_bet_match throw:', e); }
+    }
   }
 
   // ---- Jalur cadangan: apply_match_result ----
@@ -114,18 +163,34 @@ export async function settleMatch({ matchKey, placement, totalPlayers, mode, isW
         p_match_key: matchKey, p_new_coins: local.newCoins, p_new_gems: local.newGems,
         p_is_win: Boolean(local.isWinner), p_shield: Boolean(local.shieldActive),
       });
-      if (error && isMissingFn(error)) markLocalOnly();
-      else if (!error && data?.ok) {
-        serverEconomy = true;
+      if (error) {
+        if (isMissingFn(error)) {
+          markLocalOnly();
+        } else {
+          serverFailed = true;
+          console.error('[economy] apply_match_result RPC error:', error);
+        }
+      } else if (data?.ok) {
+        markServerOk();
         local.newCoins = data.coins; local.newGems = data.gems;
         setLocalBalances({ coins: local.newCoins, gems: local.newGems, shield_active: local.shieldActive });
+        clearPendingCoins();
         await refreshProfile();
         return local;
       }
-    } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+    } catch (e) {
+      if (isMissingFn(e)) markLocalOnly();
+      else { serverFailed = true; console.error('[economy] apply_match_result throw:', e); }
+    }
   }
 
-  // ---- Jalur LOCAL-only: konsisten di klien, TANPA refresh yang menimpa ----
+  // ---- Jalur LOCAL-only (server tidak mengonfirmasi) ----
+  // FIX INTI: tandai pending supaya refreshProfile tidak reset ke nilai server.
+  // TTL 60 detik cukup untuk menutup window di mana progression.js / UI
+  // memanggil refreshProfile setelah finishMatch.
+  if (serverEconomy === false || serverFailed) {
+    markCoinsPending(local.newCoins, 60000);
+  }
   setLocalBalances({
     coins: local.newCoins, gems: local.newGems, shield_active: local.shieldActive,
     wins: (profile?.wins || 0) + (local.isWinner ? 1 : 0),
@@ -141,10 +206,24 @@ export async function forfeitBet(matchKey) {
   if (sb && profile && !String(profile.id).startsWith('local-')) {
     try {
       const { error } = await sb.rpc('forfeit_bet', { p_match_key: matchKey });
-      if (error && isMissingFn(error)) { markLocalOnly(); return { refreshed: false }; }
+      if (error) {
+        if (isMissingFn(error)) {
+          markLocalOnly();
+          return { refreshed: false };
+        }
+        // FIX: pada error non-missing-fn JANGAN refreshProfile — nilai server
+        // bisa stale dan menarik saldo lokal mundur ke 255.
+        console.error('[economy] forfeit_bet RPC error:', error);
+        return { refreshed: false };
+      }
+      markServerOk();
+      clearPendingCoins();
       await refreshProfile();
       return { refreshed: true };
-    } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+    } catch (e) {
+      if (isMissingFn(e)) markLocalOnly();
+      else console.error('[economy] forfeit_bet throw:', e);
+    }
   }
   return { refreshed: false };
 }
@@ -156,15 +235,22 @@ export async function purchaseItem(item) {
     if (sb && profile && !String(profile.id).startsWith('local-')) {
       try {
         const { data, error } = await sb.rpc('purchase_item', { p_item_id: item.id });
-        if (error && isMissingFn(error)) markLocalOnly();
-        else if (!error && data?.ok) {
-          serverEconomy = true;
+        if (error) {
+          if (isMissingFn(error)) markLocalOnly();
+          else console.error('[economy] purchase_item RPC error:', error);
+        } else if (data?.ok) {
+          markServerOk();
           setLocalBalances({ gems: data.gems, shield_active: item.category === 'shield' ? true : profile.shield_active });
           await addInventoryItem(item.id);
           await refreshProfile();
           return { ok: true };
-        } else if (!error && data && !data.ok) return { ok: false, reason: data.reason };
-      } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+        } else if (data && data.ok === false) {
+          return { ok: false, reason: data.reason };
+        }
+      } catch (e) {
+        if (isMissingFn(e)) markLocalOnly();
+        else console.error('[economy] purchase_item throw:', e);
+      }
     }
   }
   if ((profile?.gems ?? 0) < item.price_gems) return { ok: false, reason: 'insufficient' };
@@ -180,13 +266,31 @@ export async function claimBailout() {
     if (sb && profile && !String(profile.id).startsWith('local-')) {
       try {
         const { data, error } = await sb.rpc('claim_bailout');
-        if (error && isMissingFn(error)) markLocalOnly();
-        else if (!error && data?.ok) { serverEconomy = true; setLocalBalances({ coins: data.coins }); await refreshProfile(); return { ok: true }; }
-        else if (!error && data && !data.ok) return { ok: false, reason: data.reason };
-      } catch (e) { if (isMissingFn(e)) markLocalOnly(); }
+        if (error) {
+          if (isMissingFn(error)) markLocalOnly();
+          else console.error('[economy] claim_bailout RPC error:', error);
+        } else if (data?.ok) {
+          markServerOk();
+          setLocalBalances({ coins: data.coins });
+          clearPendingCoins();
+          await refreshProfile();
+          return { ok: true };
+        } else if (data && data.ok === false) {
+          return { ok: false, reason: data.reason };
+        }
+      } catch (e) {
+        if (isMissingFn(e)) markLocalOnly();
+        else console.error('[economy] claim_bailout throw:', e);
+      }
     }
   }
   if ((profile?.coins ?? 0) >= 50) return { ok: false, reason: 'not_eligible' };
   setLocalBalances({ coins: (profile.coins ?? 0) + 100 });
+  // Bailout lokal tidak mark pending: nilai lokal naik, tapi server akan
+  // balik ke angka lama saat refreshProfile. Karena itu di mode local-only
+  // kita sudah dilindungi oleh markEconomyLocalOnly() dari markLocalOnly().
   return { ok: true, local: true };
 }
+
+// Helper diagnostik (opsional, tidak breaking).
+export function getEconomyMode() { return serverEconomy; }
