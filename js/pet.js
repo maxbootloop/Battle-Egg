@@ -1,7 +1,8 @@
 // js/pet.js
 // ============================================================================
-// BattleEgg Portal - Pet Path layer. EGG_PATHS lokal (tidak bergantung export
-// generator), sehingga aman untuk generator lama maupun baru.
+// BattleEgg Portal - Pet Path layer (REVISI: pembeda visual tiap jalur).
+// Stage 1-3 memang berbentuk telur polos di generator; agar jalur terlihat
+// beda sejak awal, pet.js menyuntik lencana jalur (warna + ikon) ke setiap SVG.
 // ============================================================================
 import { getEggSVG } from './assets/eggs.js';
 import { EGG_SKINS } from './config.js';
@@ -14,6 +15,13 @@ export const EGG_PATHS = {
   cat: { id: 'cat', label: 'Kucing' },
 };
 
+const PATH_EMBLEM = {
+  classic: { e: '🐲', c: '#F6AD55' },
+  capybara: { e: '🐹', c: '#C08A5E' },
+  duck: { e: '🐥', c: '#FDE047' },
+  cat: { e: '🐱', c: '#F472B6' },
+};
+
 export const PET_CATALOG = [
   { id: 'classic', category: 'pet_path', name: 'Classic Dragon', description: 'Jalur naga klasik: telur -> anak naga -> Dragon Master.', price_gems: 0 },
   { id: 'capybara', category: 'pet_path', name: 'Capybara Onsen', description: 'Jalur cozy capybara, berakhir di Onsen Capybara.', price_gems: 120 },
@@ -24,14 +32,30 @@ export const PET_CATALOG = [
 export const pathOf = (p) => (p && p.equipped_pet_path) || 'classic';
 export const myPath = () => pathOf(getCurrentProfile());
 
+function withEmblem(svg, path) {
+  const em = PATH_EMBLEM[path] || PATH_EMBLEM.classic;
+  const badge =
+    `<g class="egg-path-badge">` +
+    `<circle cx="99" cy="21" r="13" fill="${em.c}" stroke="#2D3748" stroke-width="2.5"/>` +
+    `<text x="99" y="26" font-size="14" text-anchor="middle" stroke="none" fill="#2D3748">${em.e}</text>` +
+    `</g>`;
+  const idx = svg.lastIndexOf('</svg>');
+  if (idx === -1) return svg;
+  return svg.slice(0, idx) + badge + svg.slice(idx);
+}
+
 export function eggSVG(stage, skinId, pathId) {
   const skin = EGG_SKINS[skinId] || EGG_SKINS.classic;
   const path = EGG_PATHS[pathId] ? pathId : 'classic';
-  try { return getEggSVG(stage, skin.shell, skin.accent, path); }
-  catch { return getEggSVG(stage, skin.shell, skin.accent); }
+  let svg;
+  try { svg = getEggSVG(stage, skin.shell, skin.accent, path); }
+  catch { svg = getEggSVG(stage, skin.shell, skin.accent); }
+  return withEmblem(svg, path);
 }
 export function myEgg(stage) {
   const p = getCurrentProfile();
   return eggSVG(stage, p?.equipped_egg_skin, myPath());
 }
-export function racerEgg(r) { return eggSVG(r.egg_stage || 1, r.skin, r.pet_path); }
+export function racerEgg(r) {
+  return eggSVG(r.egg_stage || 1, r.skin, r.pet_path);
+}

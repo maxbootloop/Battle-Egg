@@ -1,0 +1,121 @@
+/* ============================================================================
+   BattleEgg Portal - Styling Aksesoris Universal
+   ============================================================================ */
+
+.egg-with-accessories {
+  position: relative;
+  display: inline-block;
+  width: fit-content;
+  height: fit-content;
+}
+
+.accessory-layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.accessory-aura {
+  z-index: 1;
+}
+
+.accessory-pedestal {
+  z-index: 0;
+}
+
+.egg-layer {
+  position: relative;
+  z-index: 2;
+}
+
+.accessory-floating {
+  z-index: 3;
+}
+
+/* Animasi Aura */
+@keyframes auraRotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes auraRotateReverse {
+  from { transform: translate(-50%, -50%) rotate(360deg); }
+  to { transform: translate(-50%, -50%) rotate(0deg); }
+}
+
+@keyframes auraFlash {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@keyframes auraFall {
+  0% { transform: translate(-50%, -50%) translateY(-20px); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) translateY(20px); opacity: 0; }
+}
+
+.aura-rotate {
+  animation: auraRotate 8s linear infinite;
+  transform-origin: center;
+}
+
+.aura-rotate-reverse {
+  animation: auraRotateReverse 12s linear infinite;
+  transform-origin: center;
+}
+
+.aura-flash {
+  animation: auraFlash 2s ease-in-out infinite;
+}
+
+.aura-fall {
+  animation: auraFall 3s ease-in-out infinite;
+}
+
+/* Animasi Floating */
+@keyframes floatingBounce {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0); }
+  50% { transform: translate(-50%, -50%) translateY(-8px); }
+}
+
+@keyframes floatingRotate {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes floatingSpin {
+  from { transform: translate(-50%, -50%) rotateY(0deg); }
+  to { transform: translate(-50%, -50%) rotateY(360deg); }
+}
+
+@keyframes floatingTwinkle {
+  0%, 100% { opacity: 0.6; transform: translate(-50%, -50%) scale(0.95); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+}
+
+.floating-bounce {
+  animation: floatingBounce 2s ease-in-out infinite;
+}
+
+.floating-rotate {
+  animation: floatingRotate 6s linear infinite;
+}
+
+.floating-spin {
+  animation: floatingSpin 4s linear infinite;
+  transform-style: preserve-3d;
+}
+
+.floating-twinkle {
+  animation: floatingTwinkle 1.5s ease-in-out infinite;
+}
+
+/* Responsive sizing */
+@media (max-width: 640px) {
+  .egg-with-accessories {
+    transform: scale(0.9);
+  }
+}

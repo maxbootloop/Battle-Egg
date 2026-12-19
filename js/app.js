@@ -1,6 +1,9 @@
 // js/app.js
 // ============================================================================
-// BattleEgg Portal - Application Controller; avatar/lintasan/lawan pakai jalur pet.
+// BattleEgg Portal - Application Controller.
+// FIX: keluar dari arena tidak lagi melakukan refreshProfile buta yang menarik
+// saldo lokal kembali ke nilai server lama (penyebab "kembali ke 255").
+// Refresh hanya terjadi bila forfeit benar-benar tertulis di server.
 // ============================================================================
 import { initAuth, isTelegramMiniApp, loginWithGoogle, loginAsGuest, logout, getCurrentProfile, updateProfileStats, retryConnection, startOfflinePractice, isOfflinePractice, refreshProfile } from './auth.js';
 import * as CFG from './config.js';
@@ -75,7 +78,13 @@ async function bootstrap() {
   try { initLobby({ onMatchStart: startMatch, onRealtimeEvent: handleRealtimeEvent }); } catch (e) { console.warn('Lobby gagal diinisialisasi:', e); }
   document.getElementById('btn-arena-exit')?.addEventListener('click', exitArenaToLobby);
   document.getElementById('arena-board-container')?.addEventListener('pointerdown', () => haptic('light'));
-  document.getElementById('btn-claim-coins')?.addEventListener('click', async () => { const r = await claimBailout(); if (r.ok) { haptic('success'); notify('🎁 +100 Koin bantuan masuk!', 'gold'); } else if (r.reason === 'cooldown') { haptic('warning'); notify('⏳ Bantuan masih cooldown. Coba lagi nanti.', 'gold'); } else { haptic('warning'); notify('Bantuan hanya saat koin < 50.', 'gold'); } await refreshProfile(); refreshLobbyProfile(); });
+  document.getElementById('btn-claim-coins')?.addEventListener('click', async () => {
+    const r = await claimBailout();
+    if (r.ok) { haptic('success'); notify('🎁 +100 Koin bantuan masuk!', 'gold'); }
+    else if (r.reason === 'cooldown') { haptic('warning'); notify('⏳ Bantuan masih cooldown. Coba lagi nanti.', 'gold'); }
+    else { haptic('warning'); notify('Bantuan hanya saat koin < 50.', 'gold'); }
+    refreshLobbyProfile();
+  });
   window.addEventListener('battleegg:reconnected', () => { if (getCurrentProfile()) showLobby(); else { setAuthState('ready'); showView('auth'); } });
   window.addEventListener('battleegg:offline', () => { showLobby(); });
   boot.stage('Menghubungkan ke server…'); setAuthState('connecting');
@@ -229,7 +238,12 @@ async function exitArenaToLobby() {
   const mc = document.getElementById('arena-main-card'); mc?.querySelectorAll('.vfx-overlay').forEach((el) => el.remove()); mc?.classList.remove('board-locked');
   document.getElementById('modal-result')?.classList.add('hidden'); document.getElementById('modal-evolution')?.classList.add('hidden');
   leaveRoom();
-  if (unfinished && key) { await forfeitBet(key); notify('🏳️ Keluar mid-match: taruhan hangus.', 'gold'); }
-  currentMatch = null; await refreshProfile(); showLobby();
+  if (unfinished && key) {
+    const f = await forfeitBet(key);
+    if (f?.refreshed) await refreshProfile();
+    notify('🏳️ Keluar mid-match: taruhan hangus.', 'gold');
+  }
+  currentMatch = null;
+  showLobby();
 }
 bootstrap().catch((e) => { console.error('Bootstrap gagal:', e); setAuthState('error', { title: 'Aplikasi gagal dimulai', detail: String(e?.message || e), advice: 'Buka Diagnosis Jaringan atau muat ulang halaman.' }); showView('auth'); }).finally(() => boot.ready());

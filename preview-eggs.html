@@ -1,87 +1,395 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BattleEgg — Preview Evolusi Telur (Stage 1–5)</title>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{fontFamily:{display:['Fredoka','Nunito','sans-serif'],body:['Nunito','sans-serif']},borderWidth:{3:'3px'},colors:{ink:'#2D3748',paper:'#FFF6E5'}}}};</script>
-<link rel="stylesheet" href="css/styles.css">
-<link rel="stylesheet" href="css/egg-animations.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Preview Evolusi Telur - BattleEgg Portal</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/egg-animations.css">
+  <link rel="stylesheet" href="css/egg-accessories.css">
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 20px;
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    }
+    h1 {
+      text-align: center;
+      color: #2D3748;
+      margin-bottom: 10px;
+    }
+    .subtitle {
+      text-align: center;
+      color: #718096;
+      margin-bottom: 30px;
+    }
+    .controls {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 30px;
+      padding: 20px;
+      background: #F7FAFC;
+      border-radius: 12px;
+    }
+    .control-group {
+      flex: 1;
+      min-width: 200px;
+    }
+    .control-group label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #2D3748;
+    }
+    .control-group select, .control-group input {
+      width: 100%;
+      padding: 10px;
+      border: 2px solid #E2E8F0;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 20px;
+      margin-top: 20px;
+    }
+    .preview-card {
+      background: #F7FAFC;
+      border: 3px solid #E2E8F0;
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      transition: all 0.3s;
+      cursor: pointer;
+    }
+    .preview-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+      border-color: #667eea;
+    }
+    .preview-card.locked {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .preview-card.locked:hover {
+      transform: none;
+      box-shadow: none;
+    }
+    .egg-preview {
+      width: 120px;
+      height: 120px;
+      margin: 0 auto 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .stage-label {
+      font-size: 12px;
+      color: #718096;
+      margin-bottom: 5px;
+    }
+    .path-name {
+      font-weight: 600;
+      color: #2D3748;
+      margin-bottom: 8px;
+    }
+    .rarity-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .rarity-common { background: #94A3B8; color: white; }
+    .rarity-rare { background: #3B82F6; color: white; }
+    .rarity-epic { background: #A855F7; color: white; }
+    .rarity-legendary { background: #F59E0B; color: white; }
+    .status-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-top: 5px;
+    }
+    .status-active { background: #10B981; color: white; }
+    .status-planned { background: #F59E0B; color: white; }
+    .section-title {
+      font-size: 24px;
+      font-weight: 700;
+      color: #2D3748;
+      margin: 40px 0 20px;
+      padding-bottom: 10px;
+      border-bottom: 3px solid #667eea;
+    }
+    .collection-info {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 20px;
+      border-radius: 12px;
+      margin-bottom: 30px;
+    }
+    .collection-info h3 {
+      margin: 0 0 10px 0;
+    }
+    .stats {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .stat-box {
+      background: rgba(255,255,255,0.2);
+      padding: 10px 20px;
+      border-radius: 8px;
+    }
+    .stat-value {
+      font-size: 24px;
+      font-weight: 700;
+    }
+    .stat-label {
+      font-size: 12px;
+      opacity: 0.9;
+    }
+    .accessory-demo {
+      background: #F7FAFC;
+      padding: 20px;
+      border-radius: 12px;
+      margin-top: 30px;
+    }
+    .accessory-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 15px;
+      margin-top: 15px;
+    }
+    .accessory-card {
+      background: white;
+      border: 2px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+      font-size: 12px;
+    }
+    .accessory-card.owned {
+      border-color: #10B981;
+      background: #F0FDF4;
+    }
+  </style>
 </head>
-<body class="font-body text-slate-800">
-<div id="bg-stage" aria-hidden="true"><div class="bg-rays"></div><div class="bg-blob bg-blob-a"></div><div class="bg-blob bg-blob-b"></div><div class="bg-dots"></div></div>
-<main class="relative z-10 max-w-4xl mx-auto px-4 py-8">
-  <div class="flex items-center gap-3 flex-wrap">
-    <a href="./index.html" class="cutout-btn px-4 py-2 bg-white text-sm">← Kembali ke Portal</a>
-    <h1 class="font-display font-semibold text-2xl">🥚 Preview Avatar Telur (Stage 1–5)</h1>
-  </div>
-  <p class="text-sm font-bold text-slate-500 mt-2">Tes visual SVG prosedural (<code>js/assets/eggs.js</code>), kustomisasi skin, dan animasi CSS.</p>
+<body>
+  <div class="container">
+    <h1>🥚 Preview Evolusi Telur</h1>
+    <p class="subtitle">BattleEgg Portal - Sistem Koleksi & Aksesoris</p>
 
-  <div class="cutout-card p-5 mt-5 text-center">
-    <div id="pv-hero" class="w-44 h-44 sm:w-56 sm:h-56 mx-auto egg-anim-idle"></div>
-    <div id="pv-hero-label" class="font-display font-semibold text-lg mt-2"></div>
-    <div class="flex gap-2 justify-center mt-3 flex-wrap" id="pv-stages"></div>
-  </div>
-
-  <div class="grid sm:grid-cols-2 gap-4 mt-5">
-    <div class="cutout-card p-4">
-      <h2 class="font-display font-semibold text-lg mb-2">Pilih Skin Telur</h2>
-      <div class="flex flex-col gap-2" id="pv-skins"></div>
-    </div>
-    <div class="cutout-card p-4">
-      <h2 class="font-display font-semibold text-lg mb-2">Tes Animasi CSS</h2>
-      <div class="flex flex-col gap-2">
-        <button class="pv-anim cutout-btn py-2 bg-amber-300 text-sm" data-anim="egg-anim-idle">😌 Idle Wobble</button>
-        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="egg-anim-win">🏆 Menang (Jump)</button>
-        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="egg-anim-hit">⚡ Kena Serangan (Shake)</button>
-        <button class="pv-anim cutout-btn py-2 bg-white text-sm" data-anim="">⏸️ Diam</button>
+    <!-- Info Koleksi -->
+    <div class="collection-info" id="collectionInfo">
+      <h3>📦 Koleksi Kamu</h3>
+      <div class="stats">
+        <div class="stat-box">
+          <div class="stat-value" id="totalCollected">0</div>
+          <div class="stat-label">Pet Dikoleksi</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="uniquePaths">0</div>
+          <div class="stat-label">Jalur Unik</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="activePet">-</div>
+          <div class="stat-label">Pet Aktif</div>
+        </div>
       </div>
     </div>
+
+    <!-- Kontrol -->
+    <div class="controls">
+      <div class="control-group">
+        <label>💰 Koin (untuk preview stage)</label>
+        <input type="number" id="coinsInput" value="0" min="0" step="100">
+      </div>
+      <div class="control-group">
+        <label>🎨 Skin</label>
+        <select id="skinSelect">
+          <option value="classic">Classic Cream (Common)</option>
+          <option value="golden_shell">Golden Crown (Rare)</option>
+          <option value="cyber_mint">Cyber Mint (Epic)</option>
+          <option value="sakura_blush">Sakura Blush (Legendary)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>🎭 Filter Keluarga</label>
+        <select id="familyFilter">
+          <option value="all">Semua Keluarga</option>
+          <option value="cozy">Cozy (Tersedia)</option>
+          <option value="mythical">Mythical (Segera)</option>
+          <option value="humanoid">Humanoid (Segera)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Preview Grid -->
+    <div id="previewGrid" class="preview-grid"></div>
+
+    <!-- Aksesoris Demo -->
+    <div class="accessory-demo">
+      <h2 class="section-title" style="margin-top: 0;">✨ Aksesoris Universal</h2>
+      <p style="color: #718096; margin-bottom: 15px;">
+        Aksesoris yang bisa dipakai lintas keluarga pet. Klik untuk toggle on/off.
+      </p>
+
+      <h3 style="margin-top: 20px;">🌟 Aura (Layer Belakang)</h3>
+      <div class="accessory-grid" id="auraGrid"></div>
+
+      <h3 style="margin-top: 20px;">💫 Floating (Layer Depan)</h3>
+      <div class="accessory-grid" id="floatingGrid"></div>
+
+      <h3 style="margin-top: 20px;">🏆 Pedestal (Layer Bawah)</h3>
+      <div class="accessory-grid" id="pedestalGrid"></div>
+    </div>
   </div>
 
-  <h2 class="font-display font-semibold text-xl mt-6 mb-3">Semua Stage Evolusi</h2>
-  <div id="pv-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-3"></div>
-</main>
-<script type="module">
-import { getEggSVG } from './js/assets/eggs.js';
-import { EGG_SKINS, EVOLUTION_STAGES } from './js/config.js';
-let skinId = 'classic', anim = 'egg-anim-idle', stage = 4;
-const skinBtns = { classic: '🥚 Classic Cream', golden_shell: '👑 Golden Crown', cyber_mint: '⚡ Cyber Mint', sakura_blush: '🌸 Sakura Blush' };
-document.getElementById('pv-skins').innerHTML = Object.entries(skinBtns).map(([id, label]) =>
-  `<button class="pv-skin cutout-btn py-2 text-sm ${id === skinId ? 'bg-amber-300' : 'bg-white'}" data-skin="${id}">${label}</button>`).join('');
-document.getElementById('pv-stages').innerHTML = EVOLUTION_STAGES.map((s) =>
-  `<button class="pv-stage chip ${s.stage === stage ? 'bg-amber-300' : ''}" data-stage="${s.stage}">Stage ${s.stage}</button>`).join('');
-function render() {
-  const skin = EGG_SKINS[skinId];
-  const hero = document.getElementById('pv-hero');
-  hero.className = `w-44 h-44 sm:w-56 sm:h-56 mx-auto ${anim}`;
-  hero.innerHTML = getEggSVG(stage, skin.shell, skin.accent);
-  document.getElementById('pv-hero-label').textContent = `Stage ${stage}: ${EVOLUTION_STAGES[stage - 1].name} — ${skin.name}`;
-  document.getElementById('pv-grid').innerHTML = EVOLUTION_STAGES.map((s) => `
-    <div class="cutout-card-sm p-3 text-center bg-white">
-      <div class="w-20 h-20 mx-auto ${anim}">${getEggSVG(s.stage, skin.shell, skin.accent)}</div>
-      <div class="text-[11px] font-extrabold mt-1 leading-tight">Stage ${s.stage}<br>${s.name}</div>
-      <div class="text-[9px] font-bold text-slate-500 mt-0.5">${s.minCoins.toLocaleString('id-ID')}${s.maxCoins === Infinity ? '+' : '–' + s.maxCoins.toLocaleString('id-ID')} 🪙</div>
-    </div>`).join('');
-}
-document.querySelectorAll('.pv-skin').forEach((b) => b.addEventListener('click', () => {
-  skinId = b.dataset.skin;
-  document.querySelectorAll('.pv-skin').forEach((x) => { x.classList.toggle('bg-amber-300', x === b); x.classList.toggle('bg-white', x !== b); });
-  render();
-}));
-document.querySelectorAll('.pv-anim').forEach((b) => b.addEventListener('click', () => {
-  anim = b.dataset.anim;
-  document.querySelectorAll('.pv-anim').forEach((x) => { x.classList.toggle('bg-amber-300', x === b); x.classList.toggle('bg-white', x !== b); });
-  render();
-}));
-document.querySelectorAll('.pv-stage').forEach((b) => b.addEventListener('click', () => {
-  stage = Number(b.dataset.stage);
-  document.querySelectorAll('.pv-stage').forEach((x) => x.classList.toggle('bg-amber-300', x === b));
-  render();
-}));
-render();
-</script>
+  <script type="module">
+    import {
+      EGG_PATHS_CONFIG,
+      EGG_SKINS,
+      SKIN_RARITIES,
+      ACCESSORIES,
+      getActivePaths,
+      getPlannedPaths,
+      getPathsByFamily,
+      getRarityConfig,
+      getAccessoryConfig,
+    } from './js/config.js';
+    import { renderEggSVG, getCollectionSummary, getActivePet } from './js/egg.js';
+    import { hasAccessory } from './js/accessories.js';
+
+    let currentAccessories = { aura: null, floating: null, pedestal: null };
+
+    // Render preview grid
+    function renderPreviewGrid() {
+      const grid = document.getElementById('previewGrid');
+      const coins = parseInt(document.getElementById('coinsInput').value) || 0;
+      const skinId = document.getElementById('skinSelect').value;
+      const familyFilter = document.getElementById('familyFilter').value;
+
+      let paths = [];
+      if (familyFilter === 'all') {
+        paths = [...getActivePaths(), ...getPlannedPaths()];
+      } else {
+        paths = getPathsByFamily(familyFilter);
+      }
+
+      grid.innerHTML = paths.map(path => {
+        const isLocked = path.status === 'planned';
+        const svg = isLocked
+          ? '<div style="font-size:48px;opacity:0.3;">🔒</div>'
+          : renderEggSVG(coins, skinId, path.id, currentAccessories);
+        const rarity = getRarityConfig(path.rarity);
+
+        return `
+          <div class="preview-card ${isLocked ? 'locked' : ''}">
+            <div class="stage-label">Stage ${coins >= 10000 ? '5' : coins >= 4000 ? '4' : coins >= 1500 ? '3' : coins >= 500 ? '2' : '1'}</div>
+            <div class="egg-preview">${svg}</div>
+            <div class="path-name">${path.name}</div>
+            <div class="rarity-badge rarity-${path.rarity}">${rarity.name}</div>
+            <div class="status-badge status-${path.status}">${path.status === 'active' ? 'Tersedia' : 'Segera'}</div>
+            ${isLocked ? `<div style="font-size:10px;color:#718096;margin-top:8px;">${path.description}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Render koleksi info
+    function renderCollectionInfo() {
+      const summary = getCollectionSummary();
+      const activePet = getActivePet();
+
+      document.getElementById('totalCollected').textContent = summary.total;
+      document.getElementById('uniquePaths').textContent = Object.keys(summary.byFamily).length;
+      document.getElementById('activePet').textContent = activePet ? '✓' : '-';
+    }
+
+    // Render aksesoris
+    function renderAccessories() {
+      const auraGrid = document.getElementById('auraGrid');
+      const floatingGrid = document.getElementById('floatingGrid');
+      const pedestalGrid = document.getElementById('pedestalGrid');
+
+      const auras = Object.values(ACCESSORIES).filter(a => a.slot === 'aura');
+      const floatings = Object.values(ACCESSORIES).filter(a => a.slot === 'floating');
+      const pedestals = Object.values(ACCESSORIES).filter(a => a.slot === 'pedestal');
+
+      auraGrid.innerHTML = auras.map(acc => {
+        const owned = hasAccessory(acc.id);
+        const active = currentAccessories.aura === acc.id;
+        return `
+          <div class="accessory-card ${owned ? 'owned' : ''}" onclick="toggleAccessory('aura', '${acc.id}')">
+            <div style="font-weight:600;">${acc.name}</div>
+            <div style="font-size:10px;color:#718096;margin-top:4px;">${acc.description}</div>
+            <div class="rarity-badge rarity-${acc.rarity}" style="margin-top:8px;">${getRarityConfig(acc.rarity).name}</div>
+            ${active ? '<div style="color:#10B981;font-weight:600;margin-top:4px;">✓ AKTIF</div>' : ''}
+          </div>
+        `;
+      }).join('');
+
+      floatingGrid.innerHTML = floatings.map(acc => {
+        const owned = hasAccessory(acc.id);
+        const active = currentAccessories.floating === acc.id;
+        return `
+          <div class="accessory-card ${owned ? 'owned' : ''}" onclick="toggleAccessory('floating', '${acc.id}')">
+            <div style="font-weight:600;">${acc.name}</div>
+            <div style="font-size:10px;color:#718096;margin-top:4px;">${acc.description}</div>
+            <div class="rarity-badge rarity-${acc.rarity}" style="margin-top:8px;">${getRarityConfig(acc.rarity).name}</div>
+            ${active ? '<div style="color:#10B981;font-weight:600;margin-top:4px;">✓ AKTIF</div>' : ''}
+          </div>
+        `;
+      }).join('');
+
+      pedestalGrid.innerHTML = pedestals.map(acc => {
+        const owned = hasAccessory(acc.id);
+        const active = currentAccessories.pedestal === acc.id;
+        return `
+          <div class="accessory-card ${owned ? 'owned' : ''}" onclick="toggleAccessory('pedestal', '${acc.id}')">
+            <div style="font-weight:600;">${acc.name}</div>
+            <div style="font-size:10px;color:#718096;margin-top:4px;">${acc.description}</div>
+            <div class="rarity-badge rarity-${acc.rarity}" style="margin-top:8px;">${getRarityConfig(acc.rarity).name}</div>
+            ${active ? '<div style="color:#10B981;font-weight:600;margin-top:4px;">✓ AKTIF</div>' : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Toggle aksesoris
+    window.toggleAccessory = function(slot, accessoryId) {
+      if (currentAccessories[slot] === accessoryId) {
+        currentAccessories[slot] = null;
+      } else {
+        currentAccessories[slot] = accessoryId;
+      }
+      renderPreviewGrid();
+      renderAccessories();
+    };
+
+    // Event listeners
+    document.getElementById('coinsInput').addEventListener('input', renderPreviewGrid);
+    document.getElementById('skinSelect').addEventListener('change', renderPreviewGrid);
+    document.getElementById('familyFilter').addEventListener('change', renderPreviewGrid);
+
+    // Initial render
+    renderPreviewGrid();
+    renderCollectionInfo();
+    renderAccessories();
+  </script>
 </body>
 </html>
