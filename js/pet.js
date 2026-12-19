@@ -36,8 +36,8 @@ function withEmblem(svg, path) {
   const em = PATH_EMBLEM[path] || PATH_EMBLEM.classic;
   const badge =
     `<g class="egg-path-badge">` +
-    `<circle cx="99" cy="21" r="13" fill="${em.c}" stroke="#2D3748" stroke-width="2.5"/>` +
-    `<text x="99" y="26" font-size="14" text-anchor="middle" stroke="none" fill="#2D3748">${em.e}</text>` +
+    `<circle cx="106" cy="108" r="11" fill="${em.c}" stroke="#2D3748" stroke-width="2.2"/>` +
+    `<text x="106" y="112" font-size="12" text-anchor="middle" stroke="none" fill="#2D3748">${em.e}</text>` +
     `</g>`;
   const idx = svg.lastIndexOf('</svg>');
   if (idx === -1) return svg;
