@@ -3,6 +3,10 @@
 // BattleEgg Portal - Konfigurasi Lengkap (LAMA + BARU)
 // Gabungan: runtime Supabase, BET_TIERS, EGG_SKINS, COSMETIC_CATALOG,
 // EVOLUTION_STAGES + sistem baru (EGG_FAMILIES, EGG_PATHS_CONFIG, ACCESSORIES).
+//
+// UPDATE:
+//  - Tambah 2 planned cozy path: shiba, axolotl (sesuai TASK SPEC B.1)
+//  - Tambah field `id` di tiap EGG_SKINS untuk konsistensi lookup
 // ============================================================================
 
 const R = (typeof window !== 'undefined' && window.BATTLEEGG_RUNTIME) || {};
@@ -60,12 +64,12 @@ export const BET_TIERS = R.betTiers || {
   hard:   { id: 'hard',   label: '👑 Sultan',    betAmount: 1000, botIntervalMs: 1200, botMinStep: 5, botMaxStep: 9, botAttackChance: 0.15 },
 };
 
-// ==================== EGG SKINS (LAMA + rarity) ====================
+// ==================== EGG SKINS (LAMA + rarity + id) ====================
 export const EGG_SKINS = R.eggSkins || {
-  classic:       { name: 'Classic Cream',      shell: '#FFFDF7', accent: '#FF8A65', price: 0,   rarity: 'common' },
-  golden_shell:  { name: 'Golden Crown Egg',   shell: '#FDE047', accent: '#CA8A04', price: 150, rarity: 'rare' },
-  cyber_mint:    { name: 'Cyber Mint',         shell: '#6EE7B7', accent: '#059669', price: 120, rarity: 'epic' },
-  sakura_blush:  { name: 'Sakura Blush',       shell: '#FBCFE8', accent: '#DB2777', price: 300, rarity: 'legendary' },
+  classic:       { id: 'classic',       name: 'Classic Cream',      shell: '#FFFDF7', accent: '#FF8A65', price: 0,   rarity: 'common' },
+  golden_shell:  { id: 'golden_shell',  name: 'Golden Crown Egg',   shell: '#FDE047', accent: '#CA8A04', price: 150, rarity: 'rare' },
+  cyber_mint:    { id: 'cyber_mint',    name: 'Cyber Mint',         shell: '#6EE7B7', accent: '#059669', price: 120, rarity: 'epic' },
+  sakura_blush:  { id: 'sakura_blush',  name: 'Sakura Blush',       shell: '#FBCFE8', accent: '#DB2777', price: 300, rarity: 'legendary' },
 };
 
 // ==================== COSMETIC CATALOG (LAMA) ====================
@@ -131,6 +135,20 @@ export const EGG_PATHS_CONFIG = {
     stage4Name: 'Tunas Kucing', stage5Name: 'Maneki Neko',
     triggerRule: 'game:blackjack>3', rarity: 'rare', status: 'active', renderType: 'svg', assetUrl: null,
     description: 'Kucing keberuntungan pembawa rejeki. Unlock: main Blackjack 3+ kali.',
+  },
+
+  // ========== COZY (PLANNED EXPANSION) ==========
+  shiba: {
+    id: 'shiba', family: 'cozy', name: 'Toast Shiba / Banker Corgi',
+    stage4Name: 'Tunas Shiba', stage5Name: 'Toast Shiba',
+    triggerRule: 'game:poker>3', rarity: 'rare', status: 'planned', renderType: 'svg', assetUrl: null,
+    description: 'Anjing shiba memanggang roti. Unlock: main Poker 3+ kali.',
+  },
+  axolotl: {
+    id: 'axolotl', family: 'cozy', name: 'Bubble Frog / Royal Axolotl',
+    stage4Name: 'Tunas Axolotl', stage5Name: 'Royal Axolotl',
+    triggerRule: 'game:mole>3', rarity: 'rare', status: 'planned', renderType: 'svg', assetUrl: null,
+    description: 'Axolotl gelembung kerajaan. Unlock: main Whack-a-Mole 3+ kali.',
   },
 
   // ========== MYTHICAL (PLANNED) ==========

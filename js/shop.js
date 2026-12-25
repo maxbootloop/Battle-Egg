@@ -97,7 +97,9 @@ export function initShop(onChange) {
 }
 
 function preview(item) {
-  if (item.category === 'pet_path') return `<div class="w-16 h-16">${eggSVG(4, getCurrentProfile()?.equipped_egg_skin, item.id)}</div>`;
+  // FIX: pet_path pakai stage 5 — tampilkan desain akhir karakter (bukan telur).
+  // Sebelumnya stage 4 → masih berupa telur berkerudung yang mirip antar path.
+  if (item.category === 'pet_path') return `<div class="w-16 h-16">${eggSVG(5, getCurrentProfile()?.equipped_egg_skin, item.id)}</div>`;
   if (item.category === 'egg_skin') { const skin = EGG_SKINS[item.id] || EGG_SKINS.classic; return `<div class="w-16 h-16">${eggSVG(4, item.id, myPath())}</div>`; }
   if (item.category === 'card_back') return `<div class="w-12 h-16">${getCardBackSVG(item.id)}</div>`;
   if (item.category === 'attack_fx') { const fx = FX_PREVIEW[item.id] || FX_PREVIEW.freeze; return `<div class="w-14 h-14 rounded-full border-2 border-slate-800 ${fx.bg} flex items-center justify-center text-3xl">${fx.emoji}</div>`; }

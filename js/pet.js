@@ -50,7 +50,10 @@ export function eggSVG(stage, skinId, pathId) {
   let svg;
   try { svg = getEggSVG(stage, skin.shell, skin.accent, path); }
   catch { svg = getEggSVG(stage, skin.shell, skin.accent); }
-  return withEmblem(svg, path);
+  // FIX: stage 5 sudah punya desain karakter penuh per path → badge emblem
+  // (pojok kanan-bawah) tidak lagi diperlukan dan bisa mengganggu artwork.
+  // Badge hanya dipakai di stage 1-4 untuk membedakan telur yang mirip.
+  return stage >= 5 ? svg : withEmblem(svg, path);
 }
 export function myEgg(stage) {
   const p = getCurrentProfile();

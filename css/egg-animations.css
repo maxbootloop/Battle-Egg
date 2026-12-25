@@ -1,12 +1,14 @@
 /* ============================================================================
    BattleEgg Portal - Lightweight Egg Avatar CSS Animations
-   Works with SVG <g> classes: .egg-body, .egg-eyes, .egg-feet, .egg-wings
+   Works with SVG <g> classes: .egg-body, .egg-eyes, .egg-feet, .egg-wing-l, .egg-wing-r
    ============================================================================ */
 
 .egg-svg .egg-body,
 .egg-svg .egg-eyes,
 .egg-svg .egg-feet,
-.egg-svg .egg-wings {
+.egg-svg .egg-wings,
+.egg-svg .egg-wing-l,
+.egg-svg .egg-wing-r {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -34,17 +36,21 @@
   animation: eggIdleWobble 2.2s ease-in-out infinite;
 }
 
-/* Wing flap (especially cute on Stage 5 & waving Stage 3/4) */
+/* Wing flap — dukung .egg-wings (lama), .egg-wing-l, .egg-wing-r (baru) */
 @keyframes eggWingFlap {
   0%, 100% { transform: scaleY(1) translateY(0); }
   50% { transform: scaleY(0.86) translateY(-3px); }
 }
 
-.egg-anim-idle .egg-wings {
+.egg-anim-idle .egg-wings,
+.egg-anim-idle .egg-wing-l,
+.egg-anim-idle .egg-wing-r {
   animation: eggWingFlap 0.7s ease-in-out infinite;
 }
 
-.egg-anim-win .egg-wings {
+.egg-anim-win .egg-wings,
+.egg-anim-win .egg-wing-l,
+.egg-anim-win .egg-wing-r {
   animation: eggWingFlap 0.28s ease-in-out infinite;
 }
 
@@ -76,4 +82,16 @@
 
 .egg-anim-hit .egg-feet {
   animation: eggHitShake 0.25s linear infinite;
+}
+
+/* Shadow (scales with body float) */
+@keyframes eggShadowPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.86); opacity: 0.7; }
+}
+
+.egg-anim-idle .egg-shadow {
+  animation: eggShadowPulse 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
